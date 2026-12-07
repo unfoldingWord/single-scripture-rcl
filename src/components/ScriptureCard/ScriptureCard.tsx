@@ -1030,11 +1030,11 @@ export default function ScriptureCard({
             const verses = getVerses(bookVerseObject, `${chapter}:${verse}`)
 
             for (const verseItem of verses) {
-              const vo = verseItem.verseData.verseObjects
+              const vo = verseItem.verseData?.verseObjects || []
               verseObjects = verseObjects.concat(vo)
             }
           } else {
-            verseObjects = bookVerseObject[chapter][verse]?.verseObjects
+            verseObjects = bookVerseObject[chapter]?.[verse]?.verseObjects
           }
 
           if (verseObjects) {
@@ -1144,7 +1144,7 @@ export default function ScriptureCard({
           const verses = getVerses(bookVerseObject, `${chapter}:${verse}`)
 
           for (const verseItem of verses) {
-            const vo = verseItem.verseData.verseObjects
+            const vo = verseItem.verseData?.verseObjects || []
             verseObjects = verseObjects.concat(vo)
           }
         } else {
