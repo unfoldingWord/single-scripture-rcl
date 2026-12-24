@@ -11,7 +11,10 @@ import {
   LOADING_RESOURCE,
   verseObjectsHaveWords,
 } from '../../utils'
-import { ScriptureALignmentEditProps, useScriptureAlignmentEdit } from '../../hooks/useScriptureAlignmentEdit'
+import { useScriptureAlignmentEdit } from '../../hooks/useScriptureAlignmentEdit'
+// a type-only import, so the Babel build drops it from dist (a plain import is
+// kept, and bundlers such as esbuild reject importing a name that isn't exported)
+import type { ScriptureALignmentEditProps } from '../../hooks/useScriptureAlignmentEdit'
 import {
   Container,
   Content,
