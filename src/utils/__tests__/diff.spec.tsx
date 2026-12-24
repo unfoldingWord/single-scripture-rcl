@@ -5,7 +5,7 @@ import {
   applyPatchToString,
   escapeJsonStringChars,
   getPatch,
-} from '../files'
+} from 'gitea-react-toolkit'
 
 ////////////////////////////////
 // to apply a patch file from command line do: `patch test.txt < patch.txt`

@@ -158,6 +158,7 @@ export default function ScriptureCard({
   setCardsSaving,
   setSavedChanges,
   setWordAlignerStatus,
+  onBookLoaded,
   translate,
   title,
   useUserLocalStorage,
@@ -410,6 +411,28 @@ export default function ScriptureCard({
   }, [isMergeLoading])
 
   const workingRef = canUseEditBranch ? workingResourceBranch : appRef
+
+  // tell the app about the book this card has loaded (from its working branch, which is the user's
+  // edit branch when there is one), and again whenever it changes: reloaded, another branch, or
+  // verses edited in the card
+  const loadedBookObjects = scriptureConfig?.bookObjects
+  const loadedBookId = scriptureConfig?.fetchedBook
+  React.useEffect(() => {
+    if (onBookLoaded) {
+      // @ts-ignore
+      const resource = scriptureConfig?.resource
+      onBookLoaded({
+        cardNum,
+        resourceId: cardResourceId,
+        owner: resource?.owner,
+        languageId: resource?.languageId,
+        ref: workingRef,
+        bookId: loadedBookId || '',
+        bookObjects: loadedBookObjects || null,
+      })
+    }
+  }, [loadedBookObjects, loadedBookId, workingRef, cardResourceId]) // eslint-disable-line react-hooks/exhaustive-deps
+
   let scriptureTitle
 
   if (!canUseEditBranch && !readyForFetch) { // if bible not eligible for user branch, make sure it's ready
@@ -1451,6 +1474,10 @@ ScriptureCard.propTypes = {
   setSavedChanges: PropTypes.func,
   /** callback to update word aligner state */
   setWordAlignerStatus: PropTypes.func,
+  /** optional: called with ({ cardNum, resourceId, owner, languageId, ref, bookId, bookObjects }) when the
+   * card's book is loaded or changes (reloaded, another branch, or verses edited); bookObjects is null
+   * while there is none */
+  onBookLoaded: PropTypes.func,
   /** title for scripture card */
   title: PropTypes.string.isRequired,
   /** optional function for localization */

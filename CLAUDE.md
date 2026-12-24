@@ -16,8 +16,6 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 - `yarn pack-next` — bump the prerelease version, build and create a `.tgz` for local testing in a consuming app. (`yalc` has also been used for local linking.)
 - There is no lint script. Run `npx eslint src` to lint. Key style rules from `.eslintrc.js`: no semicolons, single quotes, 2-space indent, trailing commas on multiline, `object-curly-newline` when 3+ properties, blank lines required around `if`/`for`/blocks, and `react/prop-types` enforced.
 
-Known test state: `src/utils/__tests__/diff.spec.tsx` fails to compile because it imports `../files`, which was removed when the patch code moved to `gitea-react-toolkit` (commit c5a8238). `ScriptureCard.spec.tsx` passes.
-
 ## Architecture
 
 Public exports come from `src/index.ts` → `components`, `hooks`, `utils`.
