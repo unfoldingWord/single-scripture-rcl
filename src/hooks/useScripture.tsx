@@ -38,6 +38,11 @@ import {
 } from '../types'
 import { parseResourceManifest } from './parseResourceManifest'
 
+type FetchRequestType = {
+  fetchParams: BookFetchParams,
+  ignoreSha: string|null,
+}
+
 interface Props {
   /** reference for scripture **/
   reference: ScriptureReferenceType;
@@ -153,7 +158,9 @@ export function useScripture({ // hook for fetching scripture
     versesForRef: any[],
   }
 
-  const fetching = useRef(false)
+  // Tricky: don't use useRef<Type>(), our Babel build compiles it as a comparison instead of a type
+  const fetching: { current: FetchRequestType|null } = useRef(null) // request that is currently being fetched
+  const pendingFetch: { current: FetchRequestType|null } = useRef(null) // latest request made while another fetch was running
 
   const [state, setState_] = useState({
     bibleUsfm: null,
@@ -263,10 +270,51 @@ export function useScripture({ // hook for fetching scripture
     readyForFetch,
     owner,
     languageId,
+    resource_?.projectId,
     bookId,
     branch,
     ref,
   ])
+
+  useEffect(() => () => { // on unmount, drop any waiting request
+    pendingFetch.current = null
+  }, [])
+
+  /**
+   * remember the latest request so it can be run when the current fetch finishes
+   * @param {FetchRequestType} request
+   */
+  function queueFetch(request: FetchRequestType) {
+    const { fetchParams, ignoreSha } = request
+    const isCurrentRequest = isEqual(fetchParams, fetching.current?.fetchParams) &&
+      (!ignoreSha || (ignoreSha === fetching.current?.ignoreSha))
+
+    if (!isCurrentRequest) {
+      console.log(`useScripture.fetchBook() - already fetching, will fetch when finished`, fetchParams)
+      pendingFetch.current = request
+    } else if (!isEqual(fetchParams, pendingFetch.current?.fetchParams)) {
+      console.log(`useScripture.fetchBook() - already fetching`, fetchParams)
+      pendingFetch.current = null // went back to what is already being fetched, so waiting request is obsolete
+    }
+  }
+
+  /**
+   * called when a fetch has finished, runs the waiting request if there is one
+   * @return {boolean} true if the finished fetch was replaced by a newer request, and its results should be ignored
+   */
+  function startPendingFetch(): boolean {
+    const pending = pendingFetch.current
+    fetching.current = null
+    pendingFetch.current = null
+
+    if (pending) {
+      setState({ ignoreSha: null }) // ignoreSha was for the replaced request
+      // Tricky: use fetchBook from latest render, since this one could have an old bookId
+      latest.current.fetchBook(pending.fetchParams, pending.ignoreSha)
+      return true
+    }
+    return false
+  }
 
   /**
    * do a fetch of manifest and book of the bible specified in fetchParams
@@ -276,7 +324,7 @@ export function useScripture({ // hook for fetching scripture
   async function fetchBook(fetchParams: BookFetchParams, ignoreSha = null) {
     try {
       if (fetching.current) {
-        console.log(`useScripture.fetchBook() - already fetching`, fetchParams)
+        queueFetch({ fetchParams, ignoreSha })
         return
       }
 
@@ -291,7 +339,7 @@ export function useScripture({ // hook for fetching scripture
         }
       }
 
-      fetching.current = true // block other fetches while running
+      fetching.current = { fetchParams, ignoreSha } // block other fetches while running
       const _fetchCount = fetchCount + 1
       console.log(`useScripture.fetchBook() - FETCHING bible ${resource_?.projectId} resourceLink is now ${fetchParams?.resourceLink} and ignoreSha=${ignoreSha}`, fetchParams)
       setState({
@@ -303,6 +351,11 @@ export function useScripture({ // hook for fetching scripture
 
       const response = await fetchBibleBookCore(fetchParams)
 
+      if (startPendingFetch()) {
+        console.log(`useScripture.fetchBook() - ignoring response, replaced by newer request`, fetchParams)
+        return
+      }
+
       if (!response || response?.error) {
         console.log(`useScripture.warn() -Error FETCHING bible ${resource_?.projectId}`, response)
         setState({
@@ -311,7 +364,6 @@ export function useScripture({ // hook for fetching scripture
             response,
           },
         })
-        fetching.current = false
         return
       }
 
@@ -332,9 +384,13 @@ export function useScripture({ // hook for fetching scripture
           resource: null,
         },
       })
-      fetching.current = false
+      startPendingFetch()
     }
   }
+
+  // values from latest render, for use in async code
+  const latest = useRef({ fetchBook, fetchParams })
+  latest.current = { fetchBook, fetchParams }
 
   useEffect(() => {
     console.log(`useScripture - for ${resource_?.projectId} readyForFetch is now ${readyForFetch}`)
@@ -397,7 +453,6 @@ export function useScripture({ // hook for fetching scripture
       }
 
       setState(newState)
-      fetching.current = false
     }
   }
 
@@ -509,6 +564,7 @@ export function useScripture({ // hook for fetching scripture
    */
   function reloadResource(ignoreSha = null, ref = null) {
     console.log(`useScripture.reloadResource() ignoreSha: ${ignoreSha}` )
+    const fetchParams = latest.current.fetchParams // Tricky: may be called after a delay, so make sure we don't reload an old resource
     const _fetchParams: BookFetchParams = { ...fetchParams }
 
     if (ref && fetchParams?.resourceLink) {

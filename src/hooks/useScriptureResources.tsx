@@ -14,9 +14,11 @@ import { getScriptureResourceSettings } from '../utils/ScriptureSettings'
  * @param {string} appRef - app default, points to specific ref that could be a branch or tag
  * @param {boolean} wholeBook - if true then fetch the entire book
  * @param {boolean} readyForFetch - true if ready for fetching
+ * @param {BibleRelationsType} bibleRelations - optional relations used to find the literal and simplified Bibles
  */
 export function useScriptureResources({
   appRef = 'master',
+  bibleRelations = null,
   currentLanguageId = null,
   currentOwner = null,
   httpConfig = {},
@@ -38,7 +40,7 @@ export function useScriptureResources({
   }, [appRef, scriptureSettings.ref])
 
   const scriptureSettings_ = getScriptureResourceSettings(bookId, scriptureSettings, isNewTestament,
-    originalRepoUrl, currentLanguageId, currentOwner) // convert any default settings strings
+    originalRepoUrl, currentLanguageId, currentOwner, bibleRelations) // convert any default settings strings
 
   const scriptureConfig_ = {
     reference,

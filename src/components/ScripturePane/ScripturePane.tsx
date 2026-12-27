@@ -14,6 +14,7 @@ import {
 import { useScriptureAlignmentEdit } from '../../hooks/useScriptureAlignmentEdit'
 // a type-only import, so the Babel build drops it from dist (a plain import is
 // kept, and bundlers such as esbuild reject importing a name that isn't exported)
+import type { BibleRelationsType } from '../../utils/ScriptureSettings'
 import type { ScriptureALignmentEditProps } from '../../hooks/useScriptureAlignmentEdit'
 import {
   Container,
@@ -25,6 +26,8 @@ import cloneDeep from 'lodash/cloneDeep';
 import { useContext } from "react";
 
 interface Props {
+  /** Bibles related to the current gateway language (literal first, simplified second) */
+  bibleRelations?: BibleRelationsType;
   /** optional styles to use for content **/
   contentStyle: any;
   // index number for this scripture pane
@@ -96,6 +99,7 @@ const TextAreaStyle = {
 }
 
 function ScripturePane({
+  bibleRelations,
   currentIndex,
   contentStyle,
   determiningBranch,
@@ -147,7 +151,7 @@ function ScripturePane({
   } else if (determiningBranch) {
     resourceMessage = 'Pre-' + LOADING_RESOURCE
   } else {
-    resourceMessage = getResourceMessage(resourceStatus, server, resourceLink, isNT)
+    resourceMessage = getResourceMessage(resourceStatus, server, resourceLink, isNT, bibleRelations)
   }
 
   const {

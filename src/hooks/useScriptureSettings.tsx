@@ -81,6 +81,7 @@ function isScriptureResource(subject) {
 
 export function useScriptureSettings({
   appRef,
+  bibleRelations = null,
   cardNum,
   disableWordPopover,
   greekRepoUrl,
@@ -149,6 +150,7 @@ export function useScriptureSettings({
   const originalRepoUrl = isNewTestament ? greekRepoUrl : hebrewRepoUrl
   const scriptureConfig = useScriptureResources({
     appRef,
+    bibleRelations,
     currentLanguageId: languageId,
     currentOwner: owner,
     httpConfig,

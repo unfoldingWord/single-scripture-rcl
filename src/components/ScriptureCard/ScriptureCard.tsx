@@ -127,6 +127,7 @@ export const getCurrentBook = (scriptureConfig, bookId) => {
 export default function ScriptureCard({
   appRef,
   authentication,
+  bibleRelations,
   bookIndex,
   cardNum,
   classes,
@@ -247,6 +248,7 @@ export default function ScriptureCard({
     scriptureVersionHist,
   } = useScriptureSettings({
     appRef: ref,
+    bibleRelations,
     cardNum,
     disableWordPopover,
     greekRepoUrl,
@@ -474,7 +476,7 @@ export default function ScriptureCard({
       const resourceStatus = scriptureConfig?.resourceStatus
       // @ts-ignore
       const resourceLink = getResourceLink(scriptureConfig?.resource)
-      const message = getResourceMessage(resourceStatus, server, resourceLink, isNT_)
+      const message = getResourceMessage(resourceStatus, server, resourceLink, isNT_, bibleRelations)
       const isAccessError = resourceStatus[MANIFEST_NOT_LOADED_ERROR]
       onResourceError && onResourceError(message, isAccessError, resourceStatus)
     }
@@ -1251,6 +1253,7 @@ export default function ScriptureCard({
     return (
       <ScripturePane
         {...scriptureConfig}
+        bibleRelations={bibleRelations}
         contentStyle={contentStyle}
         currentIndex={index}
         determiningBranch={!readyForFetch}
@@ -1399,6 +1402,12 @@ ScriptureCard.propTypes = {
   appRef: PropTypes.string.isRequired,
   /** authentication info */
   authentication: PropTypes.object,
+  /** Bibles related to the current gateway language. Order matters: literal Bible first, simplified Bible second.
+   *  Relations for other languages are ignored */
+  bibleRelations: PropTypes.arrayOf(PropTypes.shape({
+    languageId: PropTypes.string,
+    resourceId: PropTypes.string,
+  })),
   /** index for current book (e.g. '01' for 'gen')*/
   bookIndex: PropTypes.string,
   /** scripture card number (0 to 2 for example) */
