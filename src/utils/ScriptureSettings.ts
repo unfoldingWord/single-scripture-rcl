@@ -59,7 +59,6 @@ export function getScriptureObject({
   disableWordPopover,
   originalLanguageOwner,
 }) {
-  const bibleRelations = null
   const scripture = {
     title,
     server,
@@ -70,7 +69,6 @@ export function getScriptureObject({
     resourceId,
     disableWordPopover,
     resourceLink,
-    bibleRelations,
   }
 
   if (!resourceLink) {
@@ -142,6 +140,7 @@ export type RepoNameParts = {
   resourceId: string;
 }
 
+/** order matters: first item is the literal Bible, second is the simplified Bible */
 export type BibleRelationsType = RepoNameParts[] | null;
 
 /**
@@ -216,6 +215,7 @@ export function getRelationForResource(resourceId: string, bibleRelations: Bible
 
 /**
  * Retrieves the resource ID based on the given bible type, bible relations, and gateway language ID.
+ * Relations for a different language are ignored, since they can be stale while the language is changing.
  *
  * @param {number} bibleType - The type of Bible, which determines the resource ID (LITERAL or SIMPLIFIED).
  * @param {BibleRelationsType} bibleRelations - An array of bible relations containing resource information, or null.
@@ -223,9 +223,9 @@ export function getRelationForResource(resourceId: string, bibleRelations: Bible
  * @return {string} The corresponding resource ID for the specified bible type and language settings.
  */
 export function getResourceId(bibleType: number, bibleRelations: BibleRelationsType, gatewayLanguageId: string): string {
-  let relation = getRelationByType(bibleRelations, bibleType);
+  const relation = getRelationByType(bibleRelations, bibleType)
 
-  if (relation) {
+  if (relation?.resourceId && relation.languageId === gatewayLanguageId) {
     return relation.resourceId
   }
 
@@ -246,14 +246,16 @@ export function getResourceId(bibleType: number, bibleRelations: BibleRelationsT
  * @param {string} originalRepoUrl - optional path to repo for original language
  * @param {string} currentLanguageId - optional over-ride for transient case where language in scripture settings have not yet updated
  * @param {string} currentOwner - optional over-ride for transient case where owner in scripture settings have not yet updated
+ * @param {BibleRelationsType} bibleRelations - optional relations used to find the literal and simplified Bibles
  */
 export function getScriptureResourceSettings(
   bookId,
-  scriptureSettings_ :any,
+  scriptureSettings_: any,
   isNewTestament,
   originalRepoUrl=null,
   currentLanguageId=null,
   currentOwner=null,
+  bibleRelations: BibleRelationsType = null,
 ) {
   const scriptureSettings = { ...scriptureSettings_ }
   scriptureSettings.disableWordPopover = DISABLE_WORD_POPOVER
@@ -280,11 +282,11 @@ export function getScriptureResourceSettings(
     scriptureSettings.disableWordPopover = false
   } else if (resourceId === TARGET_LITERAL) {
     cleanupAccountSettings(scriptureSettings, currentOwner, currentLanguageId)
-    scriptureSettings.resourceId = getResourceId(LITERAL, scriptureSettings_?.bibleRelations, currentLanguageId)
+    scriptureSettings.resourceId = getResourceId(LITERAL, bibleRelations, scriptureSettings.languageId)
     scriptureSettings.resourceLink = getResourceLink(scriptureSettings)
   } else if (resourceId === TARGET_SIMPLIFIED) {
     cleanupAccountSettings(scriptureSettings, currentOwner, currentLanguageId)
-    scriptureSettings.resourceId = getResourceId(SIMPLIFIED, scriptureSettings_?.bibleRelations, currentLanguageId)
+    scriptureSettings.resourceId = getResourceId(SIMPLIFIED, bibleRelations, scriptureSettings.languageId)
     scriptureSettings.resourceLink = getResourceLink(scriptureSettings)
   }
   return scriptureSettings
@@ -335,7 +337,7 @@ export function getScriptureVersionSettings({
   return scriptureSelectorConfig
 }
 
-export function getRepoUrl(resourceLink: string, server: string, isNT: boolean, bibleRelations: BibleRelationsType): string {
+export function getRepoUrl(resourceLink: string, server: string, isNT: boolean, bibleRelations: BibleRelationsType = null): string {
   let repoUrl
 
   try {
@@ -368,7 +370,7 @@ export function getErrorMessageForResourceLink(
   server: string,
   errorCode: string,
   isNT: boolean,
-  bibleRelations: BibleRelationsType,
+  bibleRelations: BibleRelationsType = null,
 ): string
 {
   const repoUrl = getRepoUrl(resourceLink, server, isNT, bibleRelations)
@@ -430,7 +432,7 @@ export function getResourceErrorMessage(resourceStatus: object) {
  * @param isNT - true if NT book
  * @return empty string if no error, else returns user error message
  */
-export function getResourceMessage(resourceStatus: object, server: string, resourceLink: string, isNT: boolean, bibleRelations: BibleRelationsType) {
+export function getResourceMessage(resourceStatus: object, server: string, resourceLink: string, isNT: boolean, bibleRelations: BibleRelationsType = null) {
   let message = ''
 
   if (resourceStatus[LOADING_STATE]) {
