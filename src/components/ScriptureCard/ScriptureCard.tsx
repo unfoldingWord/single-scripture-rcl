@@ -2,7 +2,7 @@ import * as React from 'react'
 import * as PropTypes from 'prop-types'
 import { core, SelectionsContextProvider } from 'scripture-resources-rcl'
 import usfmjs from 'usfm-js'
-import { useEdit } from 'gitea-react-toolkit'
+import { getPatch, useEdit } from 'gitea-react-toolkit'
 import { IconButton } from '@mui/material'
 import { RxLink2, RxLinkBreak2 } from 'react-icons/rx'
 import {
@@ -44,7 +44,6 @@ import {
   OT_ORIG_LANG,
 } from '../../utils'
 import { VerseSelectorPopup } from '../VerseSelectorPopup'
-import { getPatch } from '../../utils/files'
 import { ScriptureReferenceType, VerseObjectsType } from '../../types'
 
 const KEY_FONT_SIZE_BASE = 'scripturePaneFontSize_'
@@ -160,6 +159,7 @@ export default function ScriptureCard({
   setCardsSaving,
   setSavedChanges,
   setWordAlignerStatus,
+  onBookLoaded,
   translate,
   title,
   useUserLocalStorage,
@@ -309,7 +309,14 @@ export default function ScriptureCard({
     useUserLocalStorage,
   })
 
-  const _useBranchMerger = useBranchMerger({ server, owner, repo, userBranch: userEditBranchName, tokenid: authentication?.token?.sha1 })
+  const _useBranchMerger = useBranchMerger({
+    server,
+    owner,
+    repo,
+    userBranch: userEditBranchName,
+    tokenid: authentication?.token?.sha1,
+    userId: authentication?.user?.login
+  })
   const {
     state: {
       mergeStatus: mergeToMaster,
@@ -321,8 +328,17 @@ export default function ScriptureCard({
   } = _useBranchMerger
 
   React.useEffect(() => {
-    if (mergeCheck) {
-      checkMergeStatus && checkMergeStatus() // every time mergeCheck changes, check merge status again
+    if (mergeCheck > 0 && checkMergeStatus) {
+      // Wrap in try/catch — dcs-branch-merger can throw on 404/409 from /pulls endpoints
+      // when no PR exists for a resource's user branch. This is normal and should not crash the app.
+      try {
+        const result = checkMergeStatus()
+        if (result && typeof result.catch === 'function') {
+          result.catch(err => console.warn(`ResourceCard(${cardResourceId}) merge check failed:`, err?.message || err))
+        }
+      } catch (err) {
+        console.warn(`ResourceCard(${cardResourceId}) merge check threw:`, err?.message || err)
+      }
     }
   }, [mergeCheck])
 
@@ -398,6 +414,28 @@ export default function ScriptureCard({
   }, [isMergeLoading])
 
   const workingRef = canUseEditBranch ? workingResourceBranch : appRef
+
+  // tell the app about the book this card has loaded (from its working branch, which is the user's
+  // edit branch when there is one), and again whenever it changes: reloaded, another branch, or
+  // verses edited in the card
+  const loadedBookObjects = scriptureConfig?.bookObjects
+  const loadedBookId = scriptureConfig?.fetchedBook
+  React.useEffect(() => {
+    if (onBookLoaded) {
+      // @ts-ignore
+      const resource = scriptureConfig?.resource
+      onBookLoaded({
+        cardNum,
+        resourceId: cardResourceId,
+        owner: resource?.owner,
+        languageId: resource?.languageId,
+        ref: workingRef,
+        bookId: loadedBookId || '',
+        bookObjects: loadedBookObjects || null,
+      })
+    }
+  }, [loadedBookObjects, loadedBookId, workingRef, cardResourceId]) // eslint-disable-line react-hooks/exhaustive-deps
+
   let scriptureTitle
 
   if (!canUseEditBranch && !readyForFetch) { // if bible not eligible for user branch, make sure it's ready
@@ -1018,11 +1056,11 @@ export default function ScriptureCard({
             const verses = getVerses(bookVerseObject, `${chapter}:${verse}`)
 
             for (const verseItem of verses) {
-              const vo = verseItem.verseData.verseObjects
+              const vo = verseItem.verseData?.verseObjects || []
               verseObjects = verseObjects.concat(vo)
             }
           } else {
-            verseObjects = bookVerseObject[chapter][verse]?.verseObjects
+            verseObjects = bookVerseObject[chapter]?.[verse]?.verseObjects
           }
 
           if (verseObjects) {
@@ -1132,7 +1170,7 @@ export default function ScriptureCard({
           const verses = getVerses(bookVerseObject, `${chapter}:${verse}`)
 
           for (const verseItem of verses) {
-            const vo = verseItem.verseData.verseObjects
+            const vo = verseItem.verseData?.verseObjects || []
             verseObjects = verseObjects.concat(vo)
           }
         } else {
@@ -1441,6 +1479,10 @@ ScriptureCard.propTypes = {
   setSavedChanges: PropTypes.func,
   /** callback to update word aligner state */
   setWordAlignerStatus: PropTypes.func,
+  /** optional: called with ({ cardNum, resourceId, owner, languageId, ref, bookId, bookObjects }) when the
+   * card's book is loaded or changes (reloaded, another branch, or verses edited); bookObjects is null
+   * while there is none */
+  onBookLoaded: PropTypes.func,
   /** title for scripture card */
   title: PropTypes.string.isRequired,
   /** optional function for localization */
