@@ -1,5 +1,9 @@
 /// <reference types="jest" />
-import { usfmHelpers } from 'word-aligner-rcl'
+import {
+  migrateOriginalLanguageHelpers,
+  UsfmFileConversionHelpers,
+  usfmHelpers,
+} from 'word-aligner-rcl'
 import { getAlignmentProblems } from '../alignmentProblems'
 import { DEFAULT_TEXT, localize } from '../localize'
 
@@ -45,6 +49,21 @@ describe('getAlignmentProblems', () => {
     const keys = label => getAlignmentProblems(usfm, withFootnote(label)).map(({ key }) => key)
     expect(keys('Q')).toEqual(['check.alignment_read_form'])
     expect(keys('Or perhaps')).toEqual(['check.alignment_not_in_verse'])
+  })
+
+  it('finds exactly the alignments that opening the aligner drops', () => {
+    const { migrateTargetAlignmentsToOriginal } = migrateOriginalLanguageHelpers
+    const migrate = usfm => UsfmFileConversionHelpers.convertVerseDataToUSFM(
+      migrateTargetAlignmentsToOriginal(usfmHelpers.usfmVerseToJson(usfm), verse))
+    const alignedWords = usfm => (usfm.match(/x-content="[^"]+"/g) || []).length
+    const wrongTotal = aligned('Παῦλος', word('Paul'), 1, 2)
+    const usfm = `${wrongTotal} ${aligned('δοῦλος', word('servant'))} ${aligned('Κυρίου', word('Lord'))}`
+    const migrated = migrate(usfm)
+    expect(getAlignmentProblems(usfm, verse).length).toEqual(2)
+    expect(alignedWords(usfm) - alignedWords(migrated)).toEqual(2)
+    expect(migrated).toContain('\\w Lord|') // the text stays
+    expect(getAlignmentProblems(migrated, verse)).toEqual([])
+    expect(alignedWords(migrate(good))).toEqual(3)
   })
 
   it('ignores case differences and unaligned words', () => {

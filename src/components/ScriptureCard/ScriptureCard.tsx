@@ -192,6 +192,7 @@ export default function ScriptureCard({
     selectionsRefs: '',
     showAlignmentPopup: false,
     showProblemsPopup: false,
+    verseToConfirmForAlignment: null,
     startSave: false,
     urlError: null,
     usingUserBranch: false,
@@ -227,6 +228,7 @@ export default function ScriptureCard({
     unsavedChangesList,
     verseObjectsMap,
     verseSelectedForAlignment,
+    verseToConfirmForAlignment,
     versesAlignmentProblems,
     versesAlignmentStatus,
     versesForRef,
@@ -1204,6 +1206,7 @@ export default function ScriptureCard({
   React.useEffect(() => { // clear settings on verse change
     setState({
       showProblemsPopup: false,
+      verseToConfirmForAlignment: null,
       versesAlignmentStatus: null,
       unsavedChangesList: {},
       haveUnsavedChanges: false,
@@ -1304,11 +1307,32 @@ export default function ScriptureCard({
     )
   })
 
+  /** alignments of a verse that don't match the original verse, as { reference, message } to show */
+  const getVerseProblems = ({ chapter, verse }) => {
+    if (!enableAlignment || resourceId === ORIGINAL_SOURCE) {
+      return []
+    }
+    const problems = versesAlignmentProblems[getProblemsKey({ bookId: currentReference?.bookId || bookId, chapter, verse })]
+    return (problems || []).map(({ key, params }) => ({
+      reference: `${chapter}:${verse}`,
+      message: localize(translate, key, params),
+    }))
+  }
+
+  // the aligner drops alignments that don't match the original verse, so tell the user before it opens
+  const selectVerseForAlignment = (verse) => {
+    if (getVerseProblems(verse).length) {
+      setState({ verseToConfirmForAlignment: verse, showAlignmentPopup: false })
+    } else {
+      setState({ verseSelectedForAlignment: verse, showAlignmentPopup: false })
+    }
+  }
+
   const handleAlignButtonClick = () => {
     if (versesForRef?.length > 1) { // if there are multiple verses shown in card, need to prompt user for which verse to align
       setState({ showAlignmentPopup: true })
     } else if (versesForRef?.length === 1) { // if only one verse is shown on card, then edit that verse
-      setState({ verseSelectedForAlignment: versesForRef[0] })
+      selectVerseForAlignment(versesForRef[0])
     }
   }
 
@@ -1362,20 +1386,8 @@ export default function ScriptureCard({
 
   // problems of the verses shown (the state can also have verses shown earlier)
   const alignmentProblems = []
-
-  if (enableAlignment && resourceId !== ORIGINAL_SOURCE) {
-    for (const { chapter, verse } of _versesForRef) {
-      const verseProblems = versesAlignmentProblems[getProblemsKey({ bookId: currentReference?.bookId || bookId, chapter, verse })]
-
-      for (const { key, params } of (verseProblems || [])) {
-        alignmentProblems.push({
-          reference: `${chapter}:${verse}`,
-          message: localize(translate, key, params),
-        })
-      }
-    }
-  }
-
+  _versesForRef.forEach(verseRef => alignmentProblems.push(...getVerseProblems(verseRef)))
+  const problemsToConfirm = verseToConfirmForAlignment ? getVerseProblems(verseToConfirmForAlignment) : []
   const problemsTitle = localize(translate, `validation.problems_${alignmentProblems.length === 1 ? 'one' : 'many'}`, { count: alignmentProblems.length })
   const cardLabels = {
     markdown: localize(translate, 'card.markdown'),
@@ -1445,16 +1457,29 @@ export default function ScriptureCard({
           problems={alignmentProblems}
         />
       )}
+      {!!problemsToConfirm.length && (
+        <ValidationProblemsPopup
+          id={`aligner_problems_${cardNum}`}
+          open
+          onClose={() => setState({ verseToConfirmForAlignment: null })}
+          onAction={() => setState({
+            verseSelectedForAlignment: verseToConfirmForAlignment,
+            verseToConfirmForAlignment: null,
+          })}
+          title={localize(translate, 'validation.aligner_title', { reference: problemsToConfirm[0].reference })}
+          description={localize(translate, 'validation.aligner_description')}
+          actionLabel={localize(translate, 'validation.aligner_open')}
+          closeLabel={localize(translate, 'validation.cancel')}
+          problems={problemsToConfirm}
+        />
+      )}
       <VerseSelectorPopup
         resourceId={resourceId}
         open={showAlignmentPopup}
         onClose={() => setState({ showAlignmentPopup: false })}
         versesForRef={versesForRef}
         versesAlignmentStatus={versesAlignmentStatus}
-        onVerseSelect={(verse) => setState({
-          verseSelectedForAlignment: verse,
-          showAlignmentPopup: false,
-        })}
+        onVerseSelect={selectVerseForAlignment}
       />
     </SelectionsContextProvider>
   )
