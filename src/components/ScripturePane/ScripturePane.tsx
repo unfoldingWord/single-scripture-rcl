@@ -69,6 +69,8 @@ interface Props {
   setWordAlignerStatus: Function;
   /** optional function for localization */
   translate: Function;
+  /** called when a text edit removed alignments that don't match the original verse */
+  onAlignmentsRemoved?: Function;
   /** function to be called to update the verse's alignment problems */
   updateVersesAlignmentProblems?: Function;
   /** function to be called to update verse alignment status */
@@ -108,6 +110,7 @@ function ScripturePane({
   isNT,
   isVerseSelectedForAlignment,
   onAlignmentFinish,
+  onAlignmentsRemoved,
   originalScriptureBookObjects,
   reference,
   refStyle,
@@ -256,8 +259,9 @@ function ScripturePane({
     const newVerseText = event?.target?.value // get new text
     setState({ newText: newVerseText, processingEdit: true }) // show spinner while processing edit text
     delay(500).then(() => { // allow state to update before processing new text
-      setEditing(false, newVerseText).then(() => { // process the latest edit text
+      setEditing(false, newVerseText).then((removedAlignments) => { // process the latest edit text
         setState({processingEdit: false}) // now done, remove spinner
+        removedAlignments.length && onAlignmentsRemoved && onAlignmentsRemoved(reference, removedAlignments)
       })
     })
   }

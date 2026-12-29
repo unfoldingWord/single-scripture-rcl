@@ -183,6 +183,7 @@ export default function ScriptureCard({
     haveUnsavedChanges: false,
     lastSelectedQuote: null,
     readyForFetch: false,
+    removedAlignments: null,
     ref: appRef,
     saveClicked: false,
     saveContent: null,
@@ -213,6 +214,7 @@ export default function ScriptureCard({
     haveUnsavedChanges,
     lastSelectedQuote,
     readyForFetch,
+    removedAlignments,
     ref,
     saveClicked,
     saveContent,
@@ -1205,6 +1207,7 @@ export default function ScriptureCard({
 
   React.useEffect(() => { // clear settings on verse change
     setState({
+      removedAlignments: null,
       showProblemsPopup: false,
       verseToConfirmForAlignment: null,
       versesAlignmentStatus: null,
@@ -1291,6 +1294,9 @@ export default function ScriptureCard({
         isVerseSelectedForAlignment={isVerseSelectedForAlignment}
         key={index}
         onAlignmentFinish={() => setState({ verseSelectedForAlignment: null })}
+        onAlignmentsRemoved={({ chapter, verse }, problems) => setState({
+          removedAlignments: { reference: `${chapter}:${verse}`, problems },
+        })}
         originalScriptureBookObjects={originalScriptureBookObjects}
         refStyle={refStyle}
         reference={_reference}
@@ -1471,6 +1477,19 @@ export default function ScriptureCard({
           actionLabel={localize(translate, 'validation.aligner_open')}
           closeLabel={localize(translate, 'validation.cancel')}
           problems={problemsToConfirm}
+        />
+      )}
+      {removedAlignments && (
+        <ValidationProblemsPopup
+          id={`removed_alignments_${cardNum}`}
+          open
+          onClose={() => setState({ removedAlignments: null })}
+          title={localize(translate, 'validation.removed_title', { reference: removedAlignments.reference })}
+          description={localize(translate, 'validation.removed_description')}
+          closeLabel={localize(translate, 'validation.close')}
+          problems={removedAlignments.problems.map(({ params }) => ({
+            message: localize(translate, 'validation.removed_alignment', params),
+          }))}
         />
       )}
       <VerseSelectorPopup

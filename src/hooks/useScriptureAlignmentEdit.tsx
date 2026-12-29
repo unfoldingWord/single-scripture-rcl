@@ -16,7 +16,7 @@ import {
 } from '../types'
 import { getAlignments, getScriptureResourceSettings } from '../utils/ScriptureSettings'
 import { ORIGINAL_SOURCE } from '../utils'
-import { getAlignmentProblems } from '../utils/alignmentProblems'
+import { AlignmentProblem, getAlignmentProblems } from '../utils/alignmentProblems'
 import { getVersesForRef } from './useScripture'
 
 interface StartEdit {
@@ -548,9 +548,12 @@ export function useScriptureAlignmentEdit({
    * callback to enable/disable verse editor
    * @param {boolean} editing_ - if true, editor is shown, otherwise editor is hidden
    * @param {string} _newVerseText - optional verse text
+   * @returns {Promise<AlignmentProblem[]>} the alignments that were removed because they don't match the original verse
    */
   // eslint-disable-next-line require-await
-  async function setEditing(editing_: boolean, _newVerseText: string = newVerseText) {
+  async function setEditing(editing_: boolean, _newVerseText: string = newVerseText): Promise<AlignmentProblem[]> {
+    let removedAlignments: AlignmentProblem[] = []
+
     if (enableEdit) {
       if (editing_ !== editing) {
         _newVerseText = _newVerseText || initialVerseText
@@ -569,6 +572,7 @@ export function useScriptureAlignmentEdit({
           if (verseTextChangedFromInitial) { // if verse has changed from initial, migrate alignments in the verse objects
             // do migration of alignments to match latest original language
             _updatedVerseObjects = migrateAlignments('setEditing()', _updatedVerseObjects)
+            removedAlignments = alignmentProblems // the migration drops these
           }
 
           // apply alignments from updated verseObjects to edited verse text and generate new verse objects
@@ -582,6 +586,7 @@ export function useScriptureAlignmentEdit({
         callSetSavedState(verseTextChangedFromInitial || _alignmentsChanged, newState )
       }
     }
+    return removedAlignments
   }
 
   /**
