@@ -16,6 +16,7 @@ import {
 } from '../types'
 import { getAlignments, getScriptureResourceSettings } from '../utils/ScriptureSettings'
 import { ORIGINAL_SOURCE } from '../utils'
+import { getAlignmentProblems } from '../utils/alignmentProblems'
 import { getVersesForRef } from './useScripture'
 
 interface StartEdit {
@@ -611,6 +612,19 @@ export function useScriptureAlignmentEdit({
     return initialVerseObjects
   }, [updatedVerseObjects, initialVerseObjects, verseTextChanged, newVerseText])
 
+  // alignments that don't match the original verse, including unsaved edits. Opening the aligner or editing the text
+  // migrates the alignments, which drops these, so they are found in the current text before that.
+  const alignmentProblems = React.useMemo(() => {
+    // @ts-ignore
+    const originalBookId = originalScriptureBookObjects?.bookId
+    const isOriginalLoaded = !originalBookId || (originalBookId === bookId) // still the previous book while loading
+    const canCheck = enableAlignment && isOriginalLoaded && currentVerseObjects?.length
+    return getAlignmentProblems(
+      canCheck ? UsfmFileConversionHelpers.convertVerseDataToUSFM(currentVerseObjects) : null,
+      originalVerseObjects,
+    )
+  }, [currentVerseObjects, originalVerseObjects, originalScriptureBookObjects, enableAlignment, bookId])
+
   const unsavedChanges:boolean = React.useMemo( () => { // if verse has been edited or alignment changed, then indicate we have unsaved changes
     const changed = verseTextChanged || (updatedVerseObjects && !isEqual(initialVerseObjects, updatedVerseObjects))
     return changed
@@ -668,6 +682,7 @@ export function useScriptureAlignmentEdit({
     state: {
       aligned,
       alignerData,
+      alignmentProblems,
       currentVerseObjects,
       editing,
       enableEdit,

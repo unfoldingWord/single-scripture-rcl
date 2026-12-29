@@ -69,6 +69,8 @@ interface Props {
   setWordAlignerStatus: Function;
   /** optional function for localization */
   translate: Function;
+  /** function to be called to update the verse's alignment problems */
+  updateVersesAlignmentProblems?: Function;
   /** function to be called to update verse alignment status */
   updateVersesAlignmentStatus: Function;
 }
@@ -118,6 +120,7 @@ function ScripturePane({
   setWordAlignerStatus,
   server,
   translate,
+  updateVersesAlignmentProblems,
   updateVersesAlignmentStatus,
 } : Props) {
   const [state, setState_] = React.useState({
@@ -184,6 +187,7 @@ function ScripturePane({
     state: {
       aligned,
       alignerData,
+      alignmentProblems,
       currentVerseObjects,
       editing,
       enableEdit,
@@ -206,6 +210,10 @@ function ScripturePane({
   React.useEffect(() => {
     updateVersesAlignmentStatus && updateVersesAlignmentStatus(reference, aligned)
   }, [aligned, chapter, verse, bookId])
+
+  React.useEffect(() => {
+    updateVersesAlignmentProblems && updateVersesAlignmentProblems(reference, alignmentProblems)
+  }, [alignmentProblems, chapter, verse, bookId])
 
   React.useEffect(() => {
     if (alignerData && !doingAlignment) {

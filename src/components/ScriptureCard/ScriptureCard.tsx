@@ -11,6 +11,7 @@ import {
   ERROR_STATE,
   MANIFEST_NOT_LOADED_ERROR,
   UpdateBranchButton,
+  ValidationProblemsPopup,
   useBranchMerger,
   useCardState,
   useContentUpdateProps,
@@ -39,6 +40,7 @@ import { delay } from '../../utils/delay'
 import { areMapsTheSame } from '../../utils/maps'
 import { Title } from '../ScripturePane/styled'
 import {
+  localize,
   NT_ORIG_LANG,
   ORIGINAL_SOURCE,
   OT_ORIG_LANG,
@@ -189,10 +191,12 @@ export default function ScriptureCard({
     selections: new Map(),
     selectionsRefs: '',
     showAlignmentPopup: false,
+    showProblemsPopup: false,
     startSave: false,
     urlError: null,
     usingUserBranch: false,
     unsavedChangesList: {},
+    versesAlignmentProblems: {},
     versesAlignmentStatus: null,
     versesForRef: null,
     verseObjectsMap: new Map(),
@@ -216,12 +220,14 @@ export default function ScriptureCard({
     selections,
     selectionsRefs,
     showAlignmentPopup,
+    showProblemsPopup,
     startSave,
     urlError,
     usingUserBranch,
     unsavedChangesList,
     verseObjectsMap,
     verseSelectedForAlignment,
+    versesAlignmentProblems,
     versesAlignmentStatus,
     versesForRef,
   } = state
@@ -1197,6 +1203,7 @@ export default function ScriptureCard({
 
   React.useEffect(() => { // clear settings on verse change
     setState({
+      showProblemsPopup: false,
       versesAlignmentStatus: null,
       unsavedChangesList: {},
       haveUnsavedChanges: false,
@@ -1208,6 +1215,25 @@ export default function ScriptureCard({
       ...prevState,
       versesAlignmentStatus: { ...prevState.versesAlignmentStatus, [`${reference.chapter}:${reference.verse}`]: aligned },
     }))
+  }
+
+  const getProblemsKey = ({ bookId, chapter, verse }: ScriptureReferenceType) => `${bookId}:${chapter}:${verse}`
+
+  const updateVersesAlignmentProblems = (reference: ScriptureReferenceType, problems) => {
+    const key = getProblemsKey(reference)
+    setState_(prevState => {
+      if (!problems.length && !prevState.versesAlignmentProblems[key]) {
+        return prevState
+      }
+      const versesAlignmentProblems = { ...prevState.versesAlignmentProblems }
+
+      if (problems.length) {
+        versesAlignmentProblems[key] = problems
+      } else {
+        delete versesAlignmentProblems[key]
+      }
+      return { ...prevState, versesAlignmentProblems }
+    })
   }
 
   let _versesForRef = scriptureConfig?.versesForRef
@@ -1272,6 +1298,7 @@ export default function ScriptureCard({
         setWordAlignerStatus={setWordAlignerStatus}
         server={server}
         translate={translate}
+        updateVersesAlignmentProblems={updateVersesAlignmentProblems}
         updateVersesAlignmentStatus={updateVersesAlignmentStatus}
       />
     )
@@ -1300,11 +1327,11 @@ export default function ScriptureCard({
 
     if (allVersesAligned) {
       alignIcon = <RxLink2 id={`valid_icon_${resourceId}`} color='#BBB' />
-      alignButtonText = 'Alignment is Valid'
+      alignButtonText = localize(translate, 'alignment.valid')
     } else {
       const color = disableChangeButtons ? '#BBB' : '#000' // gray out button if disabled
       alignIcon = <RxLinkBreak2 id={`invalid_alignment_icon_${resourceId}`} color={color} />
-      alignButtonText = 'Alignment is Invalid'
+      alignButtonText = localize(translate, 'alignment.invalid')
     }
 
     if (foundOriginalContent && setWordAlignerStatus && resourceId !== 'ORIGINAL_SOURCE') {
@@ -1333,6 +1360,31 @@ export default function ScriptureCard({
     return newItems
   }
 
+  // problems of the verses shown (the state can also have verses shown earlier)
+  const alignmentProblems = []
+
+  if (enableAlignment && resourceId !== ORIGINAL_SOURCE) {
+    for (const { chapter, verse } of _versesForRef) {
+      const verseProblems = versesAlignmentProblems[getProblemsKey({ bookId: currentReference?.bookId || bookId, chapter, verse })]
+
+      for (const { key, params } of (verseProblems || [])) {
+        alignmentProblems.push({
+          reference: `${chapter}:${verse}`,
+          message: localize(translate, key, params),
+        })
+      }
+    }
+  }
+
+  const problemsTitle = localize(translate, `validation.problems_${alignmentProblems.length === 1 ? 'one' : 'many'}`, { count: alignmentProblems.length })
+  const cardLabels = {
+    markdown: localize(translate, 'card.markdown'),
+    minimize: localize(translate, 'card.minimize'),
+    preview: localize(translate, 'card.preview'),
+    save: localize(translate, 'card.save'),
+    saved: localize(translate, 'card.saved'),
+  }
+
   const selectionBookObjects = originalScriptureBookObjects?.chapters
 
   // we only want to check the target alignment if not using original bible
@@ -1353,6 +1405,10 @@ export default function ScriptureCard({
     >
       <Card
         id={`scripture_card_${cardNum}`}
+        alert={!!alignmentProblems.length}
+        alertTitle={problemsTitle}
+        onAlertClick={() => setState({ showProblemsPopup: true })}
+        labels={cardLabels}
         title={scriptureLabel}
         settingsTitle={scriptureTitle + ' Settings'}
         items={items}
@@ -1379,6 +1435,16 @@ export default function ScriptureCard({
           {renderedScripturePanes}
         </div>
       </Card>
+      {!!alignmentProblems.length && (
+        <ValidationProblemsPopup
+          id={`alignment_problems_${cardNum}`}
+          open={showProblemsPopup}
+          onClose={() => setState({ showProblemsPopup: false })}
+          title={localize(translate, 'validation.problems_title', { reference: `${reference.chapter}:${reference.verse}` })}
+          closeLabel={localize(translate, 'validation.close')}
+          problems={alignmentProblems}
+        />
+      )}
       <VerseSelectorPopup
         resourceId={resourceId}
         open={showAlignmentPopup}
