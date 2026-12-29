@@ -38,6 +38,15 @@ describe('getAlignmentProblems', () => {
     }])
   })
 
+  it('says when a word is the read form (Qere) in a footnote', () => {
+    const withFootnote = (label) => usfmHelpers.usfmVerseToJson(
+      `\\w מידע|lemma="יָדַע" strong="H3045"\\w*\n\\f + \\ft ${label} \\+w מוֹדַ֣ע|lemma="יָדַע" strong="H4129"\\+w*\\f*\n`)
+    const usfm = aligned('מוֹדַ֣ע', word('relative'))
+    const keys = label => getAlignmentProblems(usfm, withFootnote(label)).map(({ key }) => key)
+    expect(keys('Q')).toEqual(['check.alignment_read_form'])
+    expect(keys('Or perhaps')).toEqual(['check.alignment_not_in_verse'])
+  })
+
   it('ignores case differences and unaligned words', () => {
     expect(getAlignmentProblems(good.replace('x-content="Θεοῦ"', 'x-content="θεοῦ"'), verse)).toEqual([])
     expect(getAlignmentProblems(`${aligned('Παῦλος', word('Paul'))} ${word('servant')}`, verse)).toEqual([])
@@ -64,7 +73,7 @@ describe('localize', () => {
   })
 
   it('has English text for every problem', () => {
-    ['not_in_verse', 'occurrence_one', 'occurrence_many'].forEach(name =>
+    ['not_in_verse', 'read_form', 'occurrence_one', 'occurrence_many'].forEach(name =>
       expect(DEFAULT_TEXT[`check.alignment_${name}`]).toBeTruthy())
   })
 })

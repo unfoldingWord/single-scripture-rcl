@@ -11,6 +11,7 @@ export const DEFAULT_TEXT: { [key: string]: string } = {
   'card.save': 'Save',
   'card.saved': 'Saved',
   'check.alignment_not_in_verse': '"{{target}}" is aligned to "{{word}}", which is not in the original-language verse',
+  'check.alignment_read_form': '"{{target}}" is aligned to "{{word}}", the read form (Qere) in a footnote, not the verse text',
   'check.alignment_occurrence_one': '"{{target}}" is aligned to "{{word}}" (occurrence {{occurrence}} of {{occurrences}}), but the original-language verse has it only once',
   'check.alignment_occurrence_many': '"{{target}}" is aligned to "{{word}}" (occurrence {{occurrence}} of {{occurrences}}), but the original-language verse has it {{count}} times',
   'validation.close': 'Close',
