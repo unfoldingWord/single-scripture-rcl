@@ -142,6 +142,7 @@ export function useScripture({ // hook for fetching scripture
       },
       loadingResource: boolean,
       loadingContent: boolean,
+      response?: { error?: string, manifest?: {} }, // set when loading failed
       resource: {
         name: string,
         manifest: {},
@@ -403,11 +404,13 @@ export function useScripture({ // hook for fetching scripture
 
   const resource = resourceState?.resource
   const unprocessed = resourceState?.unprocessed
-  const { title, version } = parseResourceManifest(resource)
+  // if the book wasn't found, the manifest is in the error response
+  const manifestSource = resource || resourceState?.response
+  const { title, version } = parseResourceManifest(manifestSource)
   const loading = resourceState?.loadingResource || resourceState?.loadingContent || !readyForFetch
   const contentNotFoundError = !resourceState?.bibleUsfm
   const scriptureNotLoadedError = !resourceState?.bookObjects
-  const manifestNotFoundError = !resource?.manifest
+  const manifestNotFoundError = !manifestSource?.manifest
   const invalidManifestError = !title || !version || !languageId
   const error = readyForFetch && initialized && !loading && !unprocessed &&
     (contentNotFoundError || scriptureNotLoadedError || manifestNotFoundError || invalidManifestError)

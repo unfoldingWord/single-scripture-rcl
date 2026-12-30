@@ -8,6 +8,7 @@ export const DEFAULT_TEXT: { [key: string]: string } = {
   'card.markdown': 'Markdown',
   'card.minimize': 'Minimize',
   'card.preview': 'Preview',
+  'card.remove': 'Remove Resource Card',
   'card.save': 'Save',
   'card.saved': 'Saved',
   'check.alignment_not_in_verse': '"{{target}}" is aligned to "{{word}}", which is not in the original-language verse',
