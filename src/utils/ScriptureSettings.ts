@@ -258,6 +258,20 @@ export function getRepoUrl(resourceLink: string, server: string, isNT: boolean):
   return `${server || ''}/${repoUrl}`
 }
 
+/**
+ * get the url of the main page of the repo that a scripture is from
+ * @param {object} scriptureSettings - with any default settings already converted (see getScriptureResourceSettings)
+ * @param {string} defaultServer - used if the scripture settings have no server
+ * @return {string} such as `https://git.door43.org/unfoldingWord/en_ult`, or empty if it is not known yet
+ */
+export function getScriptureRepoUrl(scriptureSettings, defaultServer = ''): string {
+  const {
+    languageId, owner, resourceId, server,
+  } = scriptureSettings || {}
+  const server_ = server || defaultServer
+  return (server_ && owner && languageId && resourceId) ? `${server_}/${owner}/${languageId}_${resourceId}` : ''
+}
+
 export function getErrorMessageForResourceLink(
   resourceLink: string,
   server: string,
@@ -545,11 +559,19 @@ export async function fetchBibleBookCore(fetchParams: BookFetchParams) {
     if (!resource?.manifest || !resource?.project?.file) {
       const errorMsg = resource?.manifest ? 'parsing resource manifest' : 'loading resource manifest'
       console.warn(`fetchBibleBookCore() - error ${errorMsg}`, fetchParams )
-      return { error: errorMsg, resourceError: true }
+      // keep the manifest, so that a book missing from it isn't reported as a missing manifest
+      return { error: errorMsg, resourceError: true, manifest: resource?.manifest }
     }
 
     console.log(`fetchBibleBookCore() - LOADED bible manifest, fetching book  ${fetchParams?.resourceLink}`, fetchParams)
     const response = await resource?.project?.file()
+
+    if (response?.status === 404) { // book is listed in the manifest, but its file is missing
+      const errorMsg = 'book file not found'
+      console.warn(`fetchBibleBookCore() - error ${errorMsg}`, fetchParams )
+      return { error: errorMsg, manifest: resource.manifest }
+    }
+
     // parse book usfm
     const bibleUsfm = response && core.getResponseData(response)
     await delay(100) // allow UI to update between two computationally expensive functions

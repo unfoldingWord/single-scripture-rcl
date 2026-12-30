@@ -3,13 +3,14 @@ import * as PropTypes from 'prop-types'
 import { core, SelectionsContextProvider } from 'scripture-resources-rcl'
 import usfmjs from 'usfm-js'
 import { getPatch, useEdit } from 'gitea-react-toolkit'
-import { IconButton } from '@mui/material'
+import { IconButton, Tooltip } from '@mui/material'
 import { RxLink2, RxLinkBreak2 } from 'react-icons/rx'
 import {
   Card,
   ErrorDialog,
   ERROR_STATE,
   MANIFEST_NOT_LOADED_ERROR,
+  TOOLTIP_STYLE,
   UpdateBranchButton,
   ValidationProblemsPopup,
   useBranchMerger,
@@ -33,6 +34,8 @@ import {
   getBookNameFromUsfmFileName,
   getResourceLink,
   getResourceMessage,
+  getScriptureRepoUrl,
+  getScriptureResourceSettings,
   getScriptureVersionSettings,
   isOriginalBible,
 } from '../../utils/ScriptureSettings'
@@ -143,8 +146,10 @@ export default function ScriptureCard({
   loggedInUser,
   mergeCheck,
   onMinimize,
+  onRemoveCard,
   onResourceError,
   originalScriptureBookObjects,
+  readOnly = false,
   reference: reference_,
   resource: {
     owner,
@@ -266,6 +271,7 @@ export default function ScriptureCard({
     languageId,
     originalLanguageOwner,
     owner,
+    readOnly,
     readyForFetch,
     reference: currentReference || reference,
     resourceId,
@@ -287,7 +293,8 @@ export default function ScriptureCard({
   const cardResourceId = scriptureConfig?.resource?.projectId || resourceId
   // @ts-ignore
   let ref_ = scriptureConfig?.resource?.ref || appRef
-  const canUseEditBranch = !!(loggedInUser && authentication && (resourceId !== ORIGINAL_SOURCE) && // TRICKY if not original language and we have login data, then we can use the edit branch
+  const isEditable = !readOnly && !usingOriginalBible // original language bibles are always read-only
+  const canUseEditBranch = !!(!readOnly && loggedInUser && authentication && (resourceId !== ORIGINAL_SOURCE) && // TRICKY if not original language and we have login data, then we can use the edit branch
     ((ref_ === 'master') || (ref_.includes(loggedInUser)))) // also make sure not a version tag
 
   const {
@@ -335,7 +342,7 @@ export default function ScriptureCard({
   } = _useBranchMerger
 
   React.useEffect(() => {
-    if (mergeCheck > 0 && checkMergeStatus) {
+    if (!readOnly && mergeCheck > 0 && checkMergeStatus) {
       // Wrap in try/catch — dcs-branch-merger can throw on 404/409 from /pulls endpoints
       // when no PR exists for a resource's user branch. This is normal and should not crash the app.
       try {
@@ -389,10 +396,10 @@ export default function ScriptureCard({
     onMerge,
   })
 
-  // Since original text (Greek/Hebrew) should not be edited, do not include
+  // Since original text (Greek/Hebrew) and read-only cards should not be edited, do not include
   // them in merge state since user will not merge/push changes.
   React.useEffect(() => {
-    if (cardResourceId && !usingOriginalBible) {
+    if (cardResourceId && isEditable) {
       updateMergeState && updateMergeState(
         cardResourceId,
         scriptureConfig.title || scriptureSettings.title,
@@ -405,6 +412,10 @@ export default function ScriptureCard({
   },[cardResourceId, scriptureConfig.title, mergeFromMaster, mergeToMaster])
 
   React.useEffect(() => {
+    if (readOnly) {
+      return // the loading state is by resource, and another card could have the same one
+    }
+
     if (isUpdateLoading) {
       setCardsLoadingUpdate?.(prevCardsLoading => [...prevCardsLoading, cardResourceId])
     } else {
@@ -413,6 +424,10 @@ export default function ScriptureCard({
   }, [isUpdateLoading])
 
   React.useEffect(() => {
+    if (readOnly) {
+      return
+    }
+
     if (isMergeLoading) {
       setCardsLoadingMerge?.(prevCardsLoading => [...prevCardsLoading, cardResourceId])
     } else {
@@ -560,16 +575,28 @@ export default function ScriptureCard({
     ...(isHebrew ? {lineHeight: '2.0em'} : {})
   }), [scaledFontSize])
 
-  const scriptureLabel = <Title>{scriptureTitle}</Title>
   let disableWordPopover_ = disableWordPopover
 
   if (disableWordPopover === undefined) { // if not specified, then determine if original language resource
     disableWordPopover_ = !usingOriginalBible
   }
 
-  const enableEdit = !usingOriginalBible
-  const enableAlignment = !usingOriginalBible && foundOriginalContent
+  const enableEdit = isEditable
+  const enableAlignment = isEditable && foundOriginalContent
   const originalRepoUrl = isNewTestament ? greekRepoUrl : hebrewRepoUrl
+  const repoUrl = getScriptureRepoUrl(
+    getScriptureResourceSettings(bookId, scriptureSettings, isNewTestament, originalRepoUrl, languageId, owner),
+    server,
+  )
+  const scriptureLabel = (
+    <Tooltip
+      title={repoUrl ? <span>{repoUrl}</span> : ''}
+      placement='top'
+      componentsProps={{ tooltip: { sx: TOOLTIP_STYLE } }}
+    >
+      <Title>{scriptureTitle}</Title>
+    </Tooltip>
+  )
   const scriptureAlignmentEditConfig = {
     authentication: canUseEditBranch ? authentication : null,
     bookIndex,
@@ -1364,7 +1391,7 @@ export default function ScriptureCard({
       alignButtonText = localize(translate, 'alignment.invalid')
     }
 
-    if (foundOriginalContent && setWordAlignerStatus && resourceId !== 'ORIGINAL_SOURCE') {
+    if (!readOnly && foundOriginalContent && setWordAlignerStatus && resourceId !== 'ORIGINAL_SOURCE') {
       newItems.push(
         <IconButton
           id={`alignment_icon_${resourceId}`}
@@ -1379,8 +1406,8 @@ export default function ScriptureCard({
       )
     }
 
-    // Only show the update from main button if scripture is not original text.
-    !usingOriginalBible && newItems.push(
+    // Only show the update from main button if scripture can be edited.
+    isEditable && newItems.push(
       <>
         <UpdateBranchButton {...updateButtonProps} isLoading={isUpdateLoading || startSave}/>
         <ErrorDialog title={dialogTitle} content={dialogMessage} open={isErrorDialogOpen} onClose={onCloseErrorDialog} isLoading={ isUpdateLoading || startSave } link={dialogLink} linkTooltip={dialogLinkTooltip} />
@@ -1399,6 +1426,7 @@ export default function ScriptureCard({
     markdown: localize(translate, 'card.markdown'),
     minimize: localize(translate, 'card.minimize'),
     preview: localize(translate, 'card.preview'),
+    remove: localize(translate, 'card.remove'),
     save: localize(translate, 'card.save'),
     saved: localize(translate, 'card.saved'),
   }
@@ -1440,10 +1468,11 @@ export default function ScriptureCard({
         setItemIndex={setItemIndex}
         markdownView={markdownView}
         setMarkdownView={setMarkdownView}
-        getCustomComponent={getScriptureSelector}
+        getCustomComponent={readOnly ? undefined : getScriptureSelector}
         hideMarkdownToggle
         onMenuClose={onMenuClose}
         onMinimize={onMinimize ? () => onMinimize(id, scriptureTitle) : null}
+        onRemoveCard={onRemoveCard ? () => onRemoveCard(id, scriptureTitle) : undefined}
         editable={enableEdit || enableAlignment}
         saved={disableChangeButtons || startSave || !haveUnsavedChanges} // gray out save button if disabled, if saving, or if no unsaved changes
         onSaveEdit={() => setState({ saveClicked: true })}
@@ -1536,6 +1565,9 @@ ScriptureCard.propTypes = {
   mergeCheck: PropTypes.number, // if this changes, need to recheck merge status
   /** function to minimize the card (optional) */
   onMinimize: PropTypes.func,
+  /** optional: called with (id, title) when the user clicks remove in the card settings; without it there is no
+   * remove button */
+  onRemoveCard: PropTypes.func,
   /** optional callback if error loading resource, parameter returned are:
    *    ({string} errorMessage, {boolean} isAccessError, {object} resourceStatus)
    *      - isAccessError - is true if this was an error trying to access file
@@ -1543,6 +1575,9 @@ ScriptureCard.propTypes = {
   onResourceError: PropTypes.func,
   /** the original scripture bookObjects for current book */
   originalScriptureBookObjects: PropTypes.object,
+  /** if true then the scripture can't be edited, aligned, or switched to another one. It is shown from appRef and
+   * never from a user branch, and its merge state is not reported to the app */
+  readOnly: PropTypes.bool,
   reference: PropTypes.shape({
     /** book ID to use, older libraries used projectId */
     bookId: PropTypes.string.isRequired,
