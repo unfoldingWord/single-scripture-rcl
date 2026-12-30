@@ -16,7 +16,8 @@ import {
 } from '../types'
 import { getAlignments, getScriptureResourceSettings } from '../utils/ScriptureSettings'
 import { ORIGINAL_SOURCE } from '../utils'
-import { AlignmentProblem, getAlignmentProblems } from '../utils/alignmentProblems'
+import { getAlignmentProblems } from '../utils/alignmentProblems'
+import type { AlignmentProblem } from '../utils/alignmentProblems'
 import { getVersesForRef } from './useScripture'
 
 interface StartEdit {

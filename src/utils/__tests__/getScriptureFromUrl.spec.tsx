@@ -48,15 +48,17 @@ describe('getScriptureFromUrl', () => {
       ref: 'master',
       resourceLink: 'unfoldingWord/en/ult/master',
       title: 'Literal Text',
+      isDefaultBranch: true,
     })
   })
 
   it('uses the branch or tag in the url', async () => {
     const tag = await load('https://qa.door43.org/unfoldingWord/en_ult/src/tag/v86')
-    expect(tag.scripture).toMatchObject({ server: 'https://qa.door43.org', ref: 'v86', resourceLink: 'unfoldingWord/en/ult/v86' })
+    expect(tag.scripture).toMatchObject({ server: 'https://qa.door43.org', ref: 'v86', isDefaultBranch: false, resourceLink: 'unfoldingWord/en/ult/v86' })
     const branch = await load('https://git.door43.org/unfoldingWord/en_ult/src/branch/test/57-TIT.usfm')
-    expect(branch.scripture).toMatchObject({ ref: 'test', resourceLink: 'unfoldingWord/en/ult/test' })
-    expect(get).not.toHaveBeenCalled()
+    expect(branch.scripture).toMatchObject({ ref: 'test', isDefaultBranch: false, resourceLink: 'unfoldingWord/en/ult/test' })
+    const master = await load('https://git.door43.org/unfoldingWord/en_ult/src/branch/master')
+    expect(master.scripture).toMatchObject({ ref: 'master', isDefaultBranch: true })
   })
 
   it('uses the default branch of the repo when the url has none', async () => {
@@ -65,13 +67,14 @@ describe('getScriptureFromUrl', () => {
     const { scripture } = await load('git@git.door43.org:org/fr_glt.git')
     // @ts-ignore
     expect(get.mock.calls[0][0].url).toEqual('https://git.door43.org/api/v1/repos/org/fr_glt')
-    expect(scripture).toMatchObject({ owner: 'org', languageId: 'fr', resourceId: 'glt', ref: 'main' })
+    expect(scripture).toMatchObject({ owner: 'org', languageId: 'fr', resourceId: 'glt', ref: 'main', isDefaultBranch: true })
   })
 
   it('falls back to master when the default branch is not available', async () => {
     // @ts-ignore
     get.mockRejectedValue(new Error('offline'))
-    expect((await load('https://git.door43.org/org/fr_glt')).scripture.ref).toEqual('master')
+    const { scripture } = await load('https://git.door43.org/org/fr_glt')
+    expect(scripture).toMatchObject({ ref: 'master', isDefaultBranch: false })
   })
 
   it('returns an error instead of a scripture', async () => {

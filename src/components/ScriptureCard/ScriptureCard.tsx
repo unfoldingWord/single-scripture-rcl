@@ -4,6 +4,7 @@ import { core, SelectionsContextProvider } from 'scripture-resources-rcl'
 import usfmjs from 'usfm-js'
 import { getPatch, useEdit } from 'gitea-react-toolkit'
 import { IconButton, Tooltip } from '@mui/material'
+import { MdOutlineShortText, MdOutlineSubject } from 'react-icons/md'
 import { RxLink2, RxLinkBreak2 } from 'react-icons/rx'
 import {
   Card,
@@ -39,9 +40,11 @@ import {
   getScriptureVersionSettings,
   isOriginalBible,
 } from '../../utils/ScriptureSettings'
+import { getVersesForChapter } from '../../utils/chapterVerses'
 import { delay } from '../../utils/delay'
 import { areMapsTheSame } from '../../utils/maps'
-import { Title } from '../ScripturePane/styled'
+import { ChapterView } from '../ChapterView'
+import { Subtitle, Title } from '../ScripturePane/styled'
 import {
   localize,
   NT_ORIG_LANG,
@@ -52,6 +55,7 @@ import { VerseSelectorPopup } from '../VerseSelectorPopup'
 import { ScriptureReferenceType, VerseObjectsType } from '../../types'
 
 const KEY_FONT_SIZE_BASE = 'scripturePaneFontSize_'
+const KEY_CHAPTER_VIEW_BASE = 'scripturePaneChapterView_'
 const label = 'Version'
 const style = { marginTop: '16px', width: '500px' }
 
@@ -142,6 +146,7 @@ export default function ScriptureCard({
   hebrewRepoUrl,
   httpConfig,
   id,
+  isDefaultBranch = false,
   isNT,
   loggedInUser,
   mergeCheck,
@@ -242,6 +247,7 @@ export default function ScriptureCard({
   } = state
 
   const [fontSize, setFontSize] = useUserLocalStorage(KEY_FONT_SIZE_BASE + cardNum, 100)
+  const [isChapterView, setIsChapterView] = useUserLocalStorage(KEY_CHAPTER_VIEW_BASE + cardNum, false)
   const isNT_ = isNT(bookId)
 
   function setState(newState) {
@@ -294,6 +300,7 @@ export default function ScriptureCard({
   // @ts-ignore
   let ref_ = scriptureConfig?.resource?.ref || appRef
   const isEditable = !readOnly && !usingOriginalBible // original language bibles are always read-only
+  const canShowChapter = readOnly && !usingOriginalBible
   const canUseEditBranch = !!(!readOnly && loggedInUser && authentication && (resourceId !== ORIGINAL_SOURCE) && // TRICKY if not original language and we have login data, then we can use the edit branch
     ((ref_ === 'master') || (ref_.includes(loggedInUser)))) // also make sure not a version tag
 
@@ -594,7 +601,14 @@ export default function ScriptureCard({
       placement='top'
       componentsProps={{ tooltip: { sx: TOOLTIP_STYLE } }}
     >
-      <Title>{scriptureTitle}</Title>
+      <div>
+        <Title>{scriptureTitle}</Title>
+        {readOnly && (
+          <Subtitle id={`read_only_label_${cardNum}`}>
+            {localize(translate, isDefaultBranch ? 'card.read_only_default' : 'card.read_only_ref', { branch: appRef })}
+          </Subtitle>
+        )}
+      </div>
     </Tooltip>
   )
   const scriptureAlignmentEditConfig = {
@@ -1282,7 +1296,14 @@ export default function ScriptureCard({
     _versesForRef = [{ ...reference }]
   }
 
-  const renderedScripturePanes = _versesForRef?.map((_currentVerseData, index) => {
+  const chapterShown = _versesForRef[0]?.chapter
+  const chapterVerses = React.useMemo(() => (
+    canShowChapter && isChapterView ? getVersesForChapter(chapterShown, loadedBookObjects) : []
+  ), [canShowChapter, isChapterView, chapterShown, loadedBookObjects])
+  // while the book is loading, or if it has no such chapter, the verse view shows the message
+  const showChapter = !!chapterVerses.length && loadedBookId === bookId
+
+  const renderedScripturePanes = !showChapter && _versesForRef?.map((_currentVerseData, index) => {
     const initialVerseObjects = _currentVerseData?.verseData?.verseObjects || []
     // @ts-ignore
     const { chapter, verse } = _currentVerseData || {}
@@ -1406,6 +1427,22 @@ export default function ScriptureCard({
       )
     }
 
+    if (canShowChapter) {
+      const chapterButtonText = localize(translate, isChapterView ? 'card.verse_view' : 'card.chapter_view')
+
+      newItems.push(
+        <IconButton
+          id={`chapter_view_button_${cardNum}`}
+          key='chapter-view-button'
+          onClick={() => setIsChapterView(!isChapterView)}
+          title={chapterButtonText}
+          aria-label={chapterButtonText}
+        >
+          {isChapterView ? <MdOutlineShortText color='#000' /> : <MdOutlineSubject color='#000' />}
+        </IconButton>
+      )
+    }
+
     // Only show the update from main button if scripture can be edited.
     isEditable && newItems.push(
       <>
@@ -1479,7 +1516,18 @@ export default function ScriptureCard({
         onRenderToolbar={onRenderToolbar}
       >
         <div id="scripture-pane-list">
-          {renderedScripturePanes}
+          {showChapter ? (
+            <ChapterView
+              contentStyle={contentStyle}
+              currentVerses={_versesForRef.map(({ chapter, verse }) => `${chapter}:${verse}`)}
+              direction={direction}
+              disableWordPopover={disableWordPopover_}
+              getLexiconData={getLexiconData}
+              refStyle={refStyle}
+              translate={translate}
+              verses={chapterVerses}
+            />
+          ) : renderedScripturePanes}
         </div>
       </Card>
       {!!alignmentProblems.length && (
@@ -1578,6 +1626,8 @@ ScriptureCard.propTypes = {
   /** if true then the scripture can't be edited, aligned, or switched to another one. It is shown from appRef and
    * never from a user branch, and its merge state is not reported to the app */
   readOnly: PropTypes.bool,
+  /** for a read-only card: true if appRef is the default branch of the repo, to tell the user */
+  isDefaultBranch: PropTypes.bool,
   reference: PropTypes.shape({
     /** book ID to use, older libraries used projectId */
     bookId: PropTypes.string.isRequired,
