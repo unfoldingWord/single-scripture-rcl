@@ -9,6 +9,8 @@ export const DEFAULT_TEXT: { [key: string]: string } = {
   'card.markdown': 'Markdown',
   'card.minimize': 'Minimize',
   'card.preview': 'Preview',
+  'card.read_only_default': 'Read-only: default branch ({{branch}})',
+  'card.read_only_ref': 'Read-only: {{branch}}',
   'card.remove': 'Remove Resource Card',
   'card.save': 'Save',
   'card.saved': 'Saved',

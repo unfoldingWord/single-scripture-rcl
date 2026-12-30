@@ -25,6 +25,17 @@ export const Title = styled.div`
   line-height: 14px;
 `
 
+export const Subtitle = styled.div`
+  font-family: Noto Sans;
+  font-size: 12px;
+  font-weight: normal;
+  max-width: 100%;
+  color: #666666;
+  letter-spacing: 0ch;
+  line-height: 14px;
+  margin-top: 2px;
+`
+
 export const Content = styled.span`
   font-size: 16px;
   letter-spacing: 0.25px;

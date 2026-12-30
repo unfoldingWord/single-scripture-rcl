@@ -44,7 +44,7 @@ import { getVersesForChapter } from '../../utils/chapterVerses'
 import { delay } from '../../utils/delay'
 import { areMapsTheSame } from '../../utils/maps'
 import { ChapterView } from '../ChapterView'
-import { Title } from '../ScripturePane/styled'
+import { Subtitle, Title } from '../ScripturePane/styled'
 import {
   localize,
   NT_ORIG_LANG,
@@ -146,6 +146,7 @@ export default function ScriptureCard({
   hebrewRepoUrl,
   httpConfig,
   id,
+  isDefaultBranch = false,
   isNT,
   loggedInUser,
   mergeCheck,
@@ -600,7 +601,14 @@ export default function ScriptureCard({
       placement='top'
       componentsProps={{ tooltip: { sx: TOOLTIP_STYLE } }}
     >
-      <Title>{scriptureTitle}</Title>
+      <div>
+        <Title>{scriptureTitle}</Title>
+        {readOnly && (
+          <Subtitle id={`read_only_label_${cardNum}`}>
+            {localize(translate, isDefaultBranch ? 'card.read_only_default' : 'card.read_only_ref', { branch: appRef })}
+          </Subtitle>
+        )}
+      </div>
     </Tooltip>
   )
   const scriptureAlignmentEditConfig = {
@@ -1618,6 +1626,8 @@ ScriptureCard.propTypes = {
   /** if true then the scripture can't be edited, aligned, or switched to another one. It is shown from appRef and
    * never from a user branch, and its merge state is not reported to the app */
   readOnly: PropTypes.bool,
+  /** for a read-only card: true if appRef is the default branch of the repo, to tell the user */
+  isDefaultBranch: PropTypes.bool,
   reference: PropTypes.shape({
     /** book ID to use, older libraries used projectId */
     bookId: PropTypes.string.isRequired,

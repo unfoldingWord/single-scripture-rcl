@@ -57,22 +57,23 @@ function parseRepoUrl(repoUrl) {
   }
 }
 
+/** get the owner and name of the repo in a url */
+function getRepoPath(url) {
+  const [owner, repo] = new URL(url).pathname.replace(/^\/u\//, '/').split('/').filter(Boolean)
+  return { owner, repoName: repo?.replace(/\.git$/, '') }
+}
+
 /**
- * add the default branch of the repo to its url, unless the url already has a branch or tag
+ * get the name of the default branch of a repo
  * @param {string} url
  * @param {string} server
- * @return {Promise<string>} the same url if the default branch is master or could not be determined
+ * @return {Promise<string|null>} null if it could not be determined
  */
-async function addDefaultBranch(url, server) {
-  if (/\/(src|raw)\/(branch|tag)\//.test(url) || /[?&]ref=/.test(url)) {
-    return url
-  }
-
-  const [owner, repo] = new URL(url).pathname.replace(/^\/u\//, '/').split('/').filter(Boolean)
-  const repoName = repo?.replace(/\.git$/, '')
+async function getDefaultBranch(url, server) {
+  const { owner, repoName } = getRepoPath(url)
 
   if (!owner || !repoName) {
-    return url
+    return null
   }
 
   try {
@@ -81,15 +82,28 @@ async function addDefaultBranch(url, server) {
       config: { server, skipNetworkCheck: true },
       noCache: true,
     })
-    const branch = repoInfo?.default_branch
-
-    if (branch && branch !== DEFAULT_REF) {
-      return `${server}/${owner}/${repoName}/src/branch/${branch}`
-    }
+    return repoInfo?.default_branch || null
   } catch (e) {
     console.warn(`getScriptureFromUrl - could not get default branch of ${owner}/${repoName}`, e?.message)
   }
-  return url
+  return null
+}
+
+/**
+ * add the default branch of the repo to its url, unless the url already has a branch or tag
+ * @param {string} url
+ * @param {string} server
+ * @param {string|null} defaultBranch
+ * @return {string} the same url if the default branch is master or not known
+ */
+function addDefaultBranch(url, server, defaultBranch) {
+  const hasRef = /\/(src|raw)\/(branch|tag)\//.test(url) || /[?&]ref=/.test(url)
+
+  if (hasRef || !defaultBranch || defaultBranch === DEFAULT_REF) {
+    return url
+  }
+  const { owner, repoName } = getRepoPath(url)
+  return `${server}/${owner}/${repoName}/src/branch/${defaultBranch}`
 }
 
 /**
@@ -100,7 +114,8 @@ async function addDefaultBranch(url, server) {
  * @param {boolean} options.disableWordPopover
  * @param {string} options.originalLanguageOwner
  * @param {object} options.reference
- * @return {Promise<{scripture: object|null, error: string|null}>} scripture settings (see getScriptureObject), or the
+ * @return {Promise<{scripture: object|null, error: string|null}>} scripture settings (see getScriptureObject) and
+ *    isDefaultBranch (false if the default branch could not be determined), or the
  *    error message
  */
 export async function getScriptureFromUrl(repoUrl, {
@@ -116,11 +131,12 @@ export async function getScriptureFromUrl(repoUrl, {
 
   const { validUrl, validRepoPath } = validateDcsUrl(parsedUrl.url.replace('/u/', '/'))
   const { server } = parsedUrl
+  const defaultBranch = validRepoPath ? await getDefaultBranch(parsedUrl.url, server) : null
   let resource = null
 
   try {
     resource = await core.resourceFromResourceLink({
-      resourceLink: validRepoPath ? await addDefaultBranch(parsedUrl.url, server) : parsedUrl.url,
+      resourceLink: addDefaultBranch(parsedUrl.url, server, defaultBranch),
       reference,
       config: {
         server,
@@ -153,16 +169,17 @@ export async function getScriptureFromUrl(repoUrl, {
     return { scripture: null, error: MANIFEST_INVALID_SHORT_ERROR }
   }
 
+  const ref = resource.ref || DEFAULT_REF
   const scripture = getScriptureObject({
     disableWordPopover,
     languageId: resource.languageId,
     originalLanguageOwner,
     owner: resource.username,
-    ref: resource.ref || DEFAULT_REF,
+    ref,
     resourceId: resource.resourceId,
     resourceLink: cleanResourceLink(resource.resourceLink),
     server,
     title,
   })
-  return { scripture, error: null }
+  return { scripture: { ...scripture, isDefaultBranch: ref === defaultBranch }, error: null }
 }
