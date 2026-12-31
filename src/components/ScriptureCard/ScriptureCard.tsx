@@ -40,7 +40,7 @@ import {
   getScriptureVersionSettings,
   isOriginalBible,
 } from '../../utils/ScriptureSettings'
-import { getVersesForChapter } from '../../utils/chapterVerses'
+import { getVerseKey, getVersesForChapter } from '../../utils/chapterVerses'
 import { delay } from '../../utils/delay'
 import { areMapsTheSame } from '../../utils/maps'
 import { ChapterView } from '../ChapterView'
@@ -171,6 +171,8 @@ export default function ScriptureCard({
   setSavedChanges,
   setWordAlignerStatus,
   onBookLoaded,
+  onChapterViewChange,
+  onVerseSelect,
   translate,
   title,
   useUserLocalStorage,
@@ -300,7 +302,6 @@ export default function ScriptureCard({
   // @ts-ignore
   let ref_ = scriptureConfig?.resource?.ref || appRef
   const isEditable = !readOnly && !usingOriginalBible // original language bibles are always read-only
-  const canShowChapter = readOnly && !usingOriginalBible
   const canUseEditBranch = !!(!readOnly && loggedInUser && authentication && (resourceId !== ORIGINAL_SOURCE) && // TRICKY if not original language and we have login data, then we can use the edit branch
     ((ref_ === 'master') || (ref_.includes(loggedInUser)))) // also make sure not a version tag
 
@@ -1297,13 +1298,18 @@ export default function ScriptureCard({
   }
 
   const chapterShown = _versesForRef[0]?.chapter
+  // empty while the book is loading, or if it has no such chapter, so that only the current verse shows its message
   const chapterVerses = React.useMemo(() => (
-    canShowChapter && isChapterView ? getVersesForChapter(chapterShown, loadedBookObjects) : []
-  ), [canShowChapter, isChapterView, chapterShown, loadedBookObjects])
-  // while the book is loading, or if it has no such chapter, the verse view shows the message
-  const showChapter = !!chapterVerses.length && loadedBookId === bookId
+    isChapterView && loadedBookId === bookId ? getVersesForChapter(chapterShown, loadedBookObjects) : []
+  ), [isChapterView, chapterShown, loadedBookObjects, loadedBookId, bookId])
 
-  const renderedScripturePanes = !showChapter && _versesForRef?.map((_currentVerseData, index) => {
+  // tell the app which chapter is shown, such as to load the lexicon entries of its words
+  const wholeChapterShown = chapterVerses.length ? `${chapterShown}` : null
+  React.useEffect(() => {
+    onChapterViewChange && onChapterViewChange(wholeChapterShown)
+  }, [wholeChapterShown]) // eslint-disable-line react-hooks/exhaustive-deps
+
+  const renderedScripturePanes = _versesForRef?.map((_currentVerseData, index) => {
     const initialVerseObjects = _currentVerseData?.verseData?.verseObjects || []
     // @ts-ignore
     const { chapter, verse } = _currentVerseData || {}
@@ -1427,21 +1433,20 @@ export default function ScriptureCard({
       )
     }
 
-    if (canShowChapter) {
-      const chapterButtonText = localize(translate, isChapterView ? 'card.verse_view' : 'card.chapter_view')
+    const chapterButtonText = localize(translate, isChapterView ? 'card.verse_view' : 'card.chapter_view')
+    const chapterButtonColor = disableChangeButtons ? '#BBB' : '#000' // gray out button if disabled
 
-      newItems.push(
-        <IconButton
-          id={`chapter_view_button_${cardNum}`}
-          key='chapter-view-button'
-          onClick={() => setIsChapterView(!isChapterView)}
-          title={chapterButtonText}
-          aria-label={chapterButtonText}
-        >
-          {isChapterView ? <MdOutlineShortText color='#000' /> : <MdOutlineSubject color='#000' />}
-        </IconButton>
-      )
-    }
+    newItems.push(
+      <IconButton
+        id={`chapter_view_button_${cardNum}`}
+        key='chapter-view-button'
+        onClick={disableChangeButtons ? null : () => setIsChapterView(!isChapterView)}
+        title={chapterButtonText}
+        aria-label={chapterButtonText}
+      >
+        {isChapterView ? <MdOutlineShortText color={chapterButtonColor} /> : <MdOutlineSubject color={chapterButtonColor} />}
+      </IconButton>
+    )
 
     // Only show the update from main button if scripture can be edited.
     isEditable && newItems.push(
@@ -1516,18 +1521,20 @@ export default function ScriptureCard({
         onRenderToolbar={onRenderToolbar}
       >
         <div id="scripture-pane-list">
-          {showChapter ? (
-            <ChapterView
-              contentStyle={contentStyle}
-              currentVerses={_versesForRef.map(({ chapter, verse }) => `${chapter}:${verse}`)}
-              direction={direction}
-              disableWordPopover={disableWordPopover_}
-              getLexiconData={getLexiconData}
-              refStyle={refStyle}
-              translate={translate}
-              verses={chapterVerses}
-            />
-          ) : renderedScripturePanes}
+          <ChapterView
+            contentStyle={contentStyle}
+            currentVerses={_versesForRef.map(getVerseKey)}
+            direction={direction}
+            disableVerseSelect={disableChangeButtons}
+            disableWordPopover={disableWordPopover_}
+            getLexiconData={getLexiconData}
+            onVerseSelect={onVerseSelect}
+            refStyle={refStyle}
+            translate={translate}
+            verses={chapterVerses}
+          >
+            {renderedScripturePanes}
+          </ChapterView>
         </div>
       </Card>
       {!!alignmentProblems.length && (
@@ -1673,6 +1680,12 @@ ScriptureCard.propTypes = {
    * card's book is loaded or changes (reloaded, another branch, or verses edited); bookObjects is null
    * while there is none */
   onBookLoaded: PropTypes.func,
+  /** optional: called with the chapter number (string) when the card shows a whole chapter, or null when it shows only
+   * the current verse */
+  onChapterViewChange: PropTypes.func,
+  /** optional: called with ({ chapter, verse }) when the user clicks the number of another verse in the chapter view.
+   * The app should check for unsaved changes before it changes the reference */
+  onVerseSelect: PropTypes.func,
   /** title for scripture card */
   title: PropTypes.string.isRequired,
   /** optional function for localization */

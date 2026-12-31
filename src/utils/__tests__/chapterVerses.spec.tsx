@@ -1,6 +1,6 @@
 /// <reference types="jest" />
 import usfmjs from 'usfm-js'
-import { getVersesForChapter } from '../chapterVerses'
+import { arrangeVerses, getVersesForChapter } from '../chapterVerses'
 
 const book = usfmjs.toJSON([
   '\\id PSA',
@@ -28,5 +28,23 @@ describe('getVersesForChapter', () => {
   it('returns nothing for a missing chapter or book', () => {
     expect(getVerseIds('5')).toEqual([])
     expect(getVersesForChapter('1', null)).toEqual([])
+  })
+})
+
+describe('arrangeVerses', () => {
+  const arrange = (chapter, currentVerses) => arrangeVerses(getVersesForChapter(chapter, book), currentVerses)
+    .map(({ paneIndex, verseRef }) => (paneIndex >= 0 ? `pane ${paneIndex}` : verseRef.verse))
+
+  it('puts the panes of the current verses in place of their text, also for a verse span', () => {
+    expect(arrange('3', ['3:2-3', '3:4'])).toEqual(['front', '1', 'pane 0', 'pane 1', '10'])
+  })
+
+  it('shows only the panes without a chapter', () => {
+    expect(arrange('5', ['3:1', '3:2'])).toEqual(['pane 0', 'pane 1'])
+  })
+
+  it('keeps the panes of verses that are not in the chapter', () => {
+    expect(arrange('4', ['4:1', '5:1'])).toEqual(['pane 0', 'pane 1'])
+    expect(arrange('4', ['4:9'])).toEqual(['1', 'pane 0'])
   })
 })
