@@ -33,6 +33,8 @@ interface Props {
   getLexiconData: Function;
   /** if true then the verse numbers can't be clicked, such as while the current verse is being edited */
   disableVerseSelect?: boolean;
+  /** optional: called with { chapter, verse } when the user clicks the text of another verse, to edit it */
+  onVerseEdit?: Function;
   /** optional: called with { chapter, verse } when the user clicks the number of another verse */
   onVerseSelect?: Function;
   refStyle: any;
@@ -61,6 +63,12 @@ function scrollIntoCard(element: HTMLElement, toTop: boolean) {
   }
 }
 
+/** the callback with the chapter and verse; a verse span such as 2-3 goes to its first verse */
+const callWithVerse = (callback, { chapter, verse }) => callback?.({ chapter: `${chapter}`, verse: `${parseInt(verse)}` })
+
+/** true if the user is selecting text, such as to copy it, and not just clicking */
+const isSelectingText = () => !!window.getSelection?.()?.toString()
+
 /**
  * text of a verse other than the current ones. It is only rendered again if its props change, since a long chapter has
  * thousands of words and the card renders often
@@ -71,12 +79,14 @@ const OtherVerse = React.memo(function OtherVerse({
   disableVerseSelect,
   disableWordPopover,
   getLexiconData,
+  onEdit,
   onSelect,
   refStyle,
   translate,
   verseRef,
 }: any) {
   const verseKey = getVerseKey(verseRef)
+  const canEdit = onEdit && !disableVerseSelect && verseRef.verse !== 'front'
   const label = localize(translate, 'card.go_to_verse', { reference: verseKey })
 
   return (
@@ -99,7 +109,10 @@ const OtherVerse = React.memo(function OtherVerse({
               </button>
             ) : verseKey}&nbsp;</span>
           )}
-          <span style={contentStyle}>
+          <span
+            onClick={canEdit ? () => !isSelectingText() && onEdit(verseRef) : undefined}
+            style={canEdit ? { ...contentStyle, cursor: 'pointer' } : contentStyle}
+          >
             <VerseObjects
               verseKey={verseKey}
               verseObjects={verseRef.verseData.verseObjects}
@@ -123,6 +136,7 @@ export default function ChapterView({
   disableVerseSelect,
   disableWordPopover,
   getLexiconData,
+  onVerseEdit,
   onVerseSelect,
   refStyle,
   translate,
@@ -136,13 +150,11 @@ export default function ChapterView({
   const firstVerse: any = verses.find(({ verse }: any) => verse !== 'front')
   const isAtStart = !!firstVerse && getVerseKey(firstVerse) === firstCurrentVerse
 
-  // the latest onVerseSelect, so that a new function from the app doesn't render every verse again
-  const onVerseSelectRef = React.useRef(onVerseSelect)
-  onVerseSelectRef.current = onVerseSelect
-  const onSelect = React.useCallback(({ chapter, verse }) => {
-    // a verse span such as 2-3 goes to its first verse
-    onVerseSelectRef.current?.({ chapter: `${chapter}`, verse: `${parseInt(verse)}` })
-  }, [])
+  // the latest callbacks, so that a new function from the app doesn't render every verse again
+  const callbacksRef = React.useRef(null)
+  callbacksRef.current = { onVerseEdit, onVerseSelect }
+  const onSelect = React.useCallback(verseRef => callWithVerse(callbacksRef.current.onVerseSelect, verseRef), [])
+  const onEdit = React.useCallback(verseRef => callWithVerse(callbacksRef.current.onVerseEdit, verseRef), [])
 
   React.useEffect(() => {
     if (!isChapterShown) {
@@ -177,6 +189,7 @@ export default function ChapterView({
             disableVerseSelect={disableVerseSelect}
             disableWordPopover={disableWordPopover}
             getLexiconData={getLexiconData}
+            onEdit={onVerseEdit ? onEdit : undefined}
             onSelect={onVerseSelect ? onSelect : undefined}
             refStyle={refStyle}
             translate={translate}

@@ -655,6 +655,17 @@ export function useScriptureAlignmentEdit({
     })
   }
 
+  /**
+   * report edited text as unsaved before it is processed by setEditing(), since that takes a moment and the user could
+   * go to another verse before it is done
+   * @param {string} text - the text in the verse editor
+   */
+  function reportTextEdit(text: string) {
+    if (enableEdit && text && text !== initialVerseText) {
+      callSetSavedState(true, { newVerseText: text, verseTextChanged: true })
+    }
+  }
+
   React.useEffect(() => { // set saved changes whenever user edits verse text or alignments or if alignments are open
     const unsavedChanges_ = unsavedChanges || !!alignerData
     callSetSavedState(unsavedChanges_)
@@ -681,6 +692,7 @@ export function useScriptureAlignmentEdit({
       getChanges,
       handleAlignmentClick,
       onAlignmentsChange,
+      reportTextEdit,
       saveAlignment,
       setEditing,
       setVerseChanged,

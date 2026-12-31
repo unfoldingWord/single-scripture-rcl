@@ -206,6 +206,7 @@ export default function ScriptureCard({
     showAlignmentPopup: false,
     showProblemsPopup: false,
     verseToConfirmForAlignment: null,
+    verseToEdit: null,
     startSave: false,
     urlError: null,
     usingUserBranch: false,
@@ -243,6 +244,7 @@ export default function ScriptureCard({
     verseObjectsMap,
     verseSelectedForAlignment,
     verseToConfirmForAlignment,
+    verseToEdit, // { chapter, verse } to open for editing when the app goes to it
     versesAlignmentProblems,
     versesAlignmentStatus,
     versesForRef,
@@ -542,6 +544,20 @@ export default function ScriptureCard({
       setState({ editVerse: verseRef })
     } else if (!editing && (verseRef === editVerse)) { // clear edit flag if it is for current edit verse
       setState({ editVerse: null })
+    }
+  }
+
+  /**
+   * ask the app to go to another verse of the chapter view
+   * @param {object} selected - { chapter, verse }
+   * @param {boolean} edit - if true then open the verse for editing when the app goes to it
+   */
+  async function selectVerse(selected, edit) {
+    setState({ verseToEdit: edit ? selected : null })
+    const isGoing = await onVerseSelect(selected)
+
+    if (isGoing === false) { // the user stayed at the current verse
+      setState({ verseToEdit: null })
     }
   }
 
@@ -1334,6 +1350,10 @@ export default function ScriptureCard({
       isVerseSelectedForAlignment = verseSelectedForAlignment.chapter == chapter && verseSelectedForAlignment.verse == verse
     }
 
+    // a verse span such as 2-3 is opened by its first verse
+    const startEditing = !!verseToEdit && !!_currentVerseData?.verseData &&
+      verseToEdit.chapter === `${chapter}` && verseToEdit.verse === `${parseInt(verse)}`
+
     return (
       <ScripturePane
         {...scriptureConfig}
@@ -1351,6 +1371,7 @@ export default function ScriptureCard({
         onAlignmentsRemoved={({ chapter, verse }, problems) => setState({
           removedAlignments: { reference: `${chapter}:${verse}`, problems },
         })}
+        onStartEditing={() => setState({ verseToEdit: null })}
         originalScriptureBookObjects={originalScriptureBookObjects}
         refStyle={refStyle}
         reference={_reference}
@@ -1360,6 +1381,7 @@ export default function ScriptureCard({
         setEditVerse={setEditVerse}
         setWordAlignerStatus={setWordAlignerStatus}
         server={server}
+        startEditing={startEditing}
         translate={translate}
         updateVersesAlignmentProblems={updateVersesAlignmentProblems}
         updateVersesAlignmentStatus={updateVersesAlignmentStatus}
@@ -1528,7 +1550,8 @@ export default function ScriptureCard({
             disableVerseSelect={disableChangeButtons}
             disableWordPopover={disableWordPopover_}
             getLexiconData={getLexiconData}
-            onVerseSelect={onVerseSelect}
+            onVerseEdit={onVerseSelect && enableEdit ? selected => selectVerse(selected, true) : undefined}
+            onVerseSelect={onVerseSelect ? selected => selectVerse(selected, false) : undefined}
             refStyle={refStyle}
             translate={translate}
             verses={chapterVerses}
@@ -1683,8 +1706,10 @@ ScriptureCard.propTypes = {
   /** optional: called with the chapter number (string) when the card shows a whole chapter, or null when it shows only
    * the current verse */
   onChapterViewChange: PropTypes.func,
-  /** optional: called with ({ chapter, verse }) when the user clicks the number of another verse in the chapter view.
-   * The app should check for unsaved changes before it changes the reference */
+  /** optional: called with ({ chapter, verse }) when the user clicks the number of another verse in the chapter view,
+   * or its text if the card can be edited. The app should check for unsaved changes before it changes the reference. It
+   * can return a promise of false if the user stays at the current verse; after a click on the text, the card opens the
+   * verse for editing when the app goes to it */
   onVerseSelect: PropTypes.func,
   /** title for scripture card */
   title: PropTypes.string.isRequired,
