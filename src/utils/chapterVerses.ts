@@ -34,3 +34,20 @@ export function getVersesForChapter(chapter: string | number, bookObjects: BookO
   // @ts-ignore
   return versesForChapter
 }
+
+export const getVerseKey = ({ chapter, verse }: any): string => `${chapter}:${verse}`
+
+/**
+ * get what to show in a card, in order: the verses of the chapter, with the current verses replaced by their panes
+ * @param {array} chapterVerses - see getVersesForChapter; empty to show only the current verses
+ * @param {string[]} currentVerses - the verses the user is at, such as ['1:3']
+ * @return {array} for a current verse, `paneIndex` is its index in currentVerses; otherwise it is -1. Current verses that
+ *    aren't in the chapter (such as a missing verse, or one in the next chapter) are last, so every pane is shown.
+ */
+export function arrangeVerses(chapterVerses: VerseReferencesType, currentVerses: string[]): { paneIndex: number, verseRef: any }[] {
+  const items = chapterVerses.map((verseRef: any) => ({ paneIndex: currentVerses.indexOf(getVerseKey(verseRef)), verseRef }))
+  const others = currentVerses
+    .map((_, paneIndex) => ({ paneIndex, verseRef: null }))
+    .filter(({ paneIndex }) => !items.some(item => item.paneIndex === paneIndex))
+  return [...items, ...others]
+}

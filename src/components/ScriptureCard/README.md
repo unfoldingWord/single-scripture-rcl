@@ -1,3 +1,11 @@
+**Chapter view:** the toolbar has a button to show the whole chapter. The current verse can still be edited and aligned,
+and the other verses are read-only text.
+
+- `onVerseSelect({ chapter, verse })` (optional): called when the user clicks the number of another verse. The app should
+  check for unsaved changes, and then change `reference`. Without it, the verse numbers can't be clicked.
+- `onChapterViewChange(chapter)` (optional): called with the chapter number when the whole chapter is shown, or `null` when
+  only the current verse is. The app can use it to load the lexicon entries of the chapter's words.
+
 ```js
 import { useState } from 'react'
 import { SelectionsContextProvider } from "scripture-resources-rcl";
