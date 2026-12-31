@@ -69,6 +69,10 @@ interface Props {
   setWordAlignerStatus: Function;
   /** optional function for localization */
   translate: Function;
+  /** optional: if true then open the verse for editing, once its text is loaded */
+  startEditing?: boolean;
+  /** called when the verse was opened because of startEditing */
+  onStartEditing?: Function;
   /** called when a text edit removed alignments that don't match the original verse */
   onAlignmentsRemoved?: Function;
   /** function to be called to update the verse's alignment problems */
@@ -111,6 +115,7 @@ function ScripturePane({
   isVerseSelectedForAlignment,
   onAlignmentFinish,
   onAlignmentsRemoved,
+  onStartEditing,
   originalScriptureBookObjects,
   reference,
   refStyle,
@@ -122,6 +127,7 @@ function ScripturePane({
   setSavedChanges,
   setWordAlignerStatus,
   server,
+  startEditing,
   translate,
   updateVersesAlignmentProblems,
   updateVersesAlignmentStatus,
@@ -144,6 +150,8 @@ function ScripturePane({
   }
 
   const [initialVerseText, setInitialVerseText] = React.useState(null)
+  const [loadedVerseKey, setLoadedVerseKey] = React.useState(null) // the verse that initialVerseText is for
+  const pendingEdit = React.useRef(null) // the text edit being processed, if any
 
   let resourceMessage = ''
   const _selectionsContext = useContext(SelectionsContext);
@@ -161,6 +169,7 @@ function ScripturePane({
     bookId,
     verse,
   } = reference || {}
+  const verseKey = `${bookId} ${chapter}:${verse}`
   direction = direction || 'ltr'
 
   refStyle = refStyle || {
@@ -184,6 +193,7 @@ function ScripturePane({
     actions: {
       clearChanges,
       handleAlignmentClick,
+      reportTextEdit,
       setEditing,
       setVerseChanged,
     },
@@ -248,8 +258,23 @@ function ScripturePane({
     const verseText = UsfmFileConversionHelpers.getUsfmForVerseContent({ verseObjects: initialVerseObjects })
     clearChanges()
     setInitialVerseText(verseText)
+    setLoadedVerseKey(verseKey)
     setState({ newText: null })
   }, [{ reference, initialVerseObjects }])
+
+  React.useEffect(() => { // if the verse changes (or the pane is removed), drop an edit that is still being processed
+    setState({ processingEdit: false })
+    return () => {
+      pendingEdit.current = null
+    }
+  }, [verseKey])
+
+  React.useEffect(() => { // open the verse for editing if asked to, once its text is there
+    if (startEditing && enableEdit && !resourceMessage && !processingEdit && loadedVerseKey === verseKey) {
+      setEditing(true)
+      onStartEditing && onStartEditing()
+    }
+  }, [startEditing, enableEdit, resourceMessage, processingEdit, loadedVerseKey, verseKey])
 
   /**
    * when focus is changed from text editing, get final text and do processing of final text
@@ -257,8 +282,15 @@ function ScripturePane({
    */
   function onBlur(event: React.ChangeEvent<HTMLTextAreaElement>) {
     const newVerseText = event?.target?.value // get new text
+    const edit = {}
+    pendingEdit.current = edit
+    reportTextEdit(newVerseText)
     setState({ newText: newVerseText, processingEdit: true }) // show spinner while processing edit text
     delay(500).then(() => { // allow state to update before processing new text
+      if (pendingEdit.current !== edit) { // the verse has changed, so this text isn't for it
+        return
+      }
+      pendingEdit.current = null
       setEditing(false, newVerseText).then((removedAlignments) => { // process the latest edit text
         setState({processingEdit: false}) // now done, remove spinner
         removedAlignments.length && onAlignmentsRemoved && onAlignmentsRemoved(reference, removedAlignments)

@@ -101,4 +101,28 @@ describe('ChapterView', () => {
     expect(getButtons()).toEqual([])
     expect(container.textContent).toContain('3:4')
   })
+
+  it('asks to edit the verse whose text is clicked, but not while the user selects text', () => {
+    const onVerseEdit = jest.fn()
+    const onVerseSelect = jest.fn()
+    const clickText = text => click(Array.from(container.querySelectorAll('span'))
+      .filter((span: any) => span.textContent.trim() === text).pop())
+    const selection = jest.fn(() => '')
+    window.getSelection = () => ({ toString: selection })
+
+    render({ onVerseEdit, onVerseSelect })
+    clickText('Two')
+    clickText('A psalm')
+    expect(onVerseEdit.mock.calls).toEqual([[{ chapter: '3', verse: '2' }]])
+    expect(onVerseSelect).not.toHaveBeenCalled()
+
+    selection.mockReturnValue('Fo')
+    clickText('Four')
+    selection.mockReturnValue('')
+    render({ onVerseEdit, onVerseSelect, disableVerseSelect: true })
+    clickText('Four')
+    render({ onVerseSelect })
+    clickText('Four')
+    expect(onVerseEdit).toHaveBeenCalledTimes(1)
+  })
 })
