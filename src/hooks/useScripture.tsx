@@ -155,6 +155,8 @@ export function useScripture({ // hook for fetching scripture
   }
 
   const fetching = useRef(false)
+  /** the latest fetch asked for while another was running; it runs when that one finishes */
+  const pendingFetch = useRef(null) // as { fetchParams, ignoreSha }
 
   const [state, setState_] = useState({
     bibleUsfm: null,
@@ -277,7 +279,8 @@ export function useScripture({ // hook for fetching scripture
   async function fetchBook(fetchParams: BookFetchParams, ignoreSha = null) {
     try {
       if (fetching.current) {
-        console.log(`useScripture.fetchBook() - already fetching`, fetchParams)
+        console.log(`useScripture.fetchBook() - already fetching, will fetch next`, fetchParams)
+        pendingFetch.current = { fetchParams, ignoreSha }
         return
       }
 
@@ -304,6 +307,10 @@ export function useScripture({ // hook for fetching scripture
 
       const response = await fetchBibleBookCore(fetchParams)
 
+      if (fetchPending()) { // another book or branch was asked for meanwhile, so this response is out of date
+        return
+      }
+
       if (!response || response?.error) {
         console.log(`useScripture.warn() -Error FETCHING bible ${resource_?.projectId}`, response)
         setState({
@@ -327,6 +334,10 @@ export function useScripture({ // hook for fetching scripture
       validateResponse(fetchedResources, fetchParams)
     } catch (e) {
       console.error(`useScripture.fetchBook() - hard error loading resource`, fetchParams, e )
+
+      if (fetchPending()) {
+        return
+      }
       setState({
         resourceState: {
           loadingResource: false,
@@ -336,6 +347,26 @@ export function useScripture({ // hook for fetching scripture
       fetching.current = false
     }
   }
+
+  /**
+   * start the fetch that was asked for while another was running, if any
+   * @return {boolean} true if there was one
+   */
+  function fetchPending() {
+    const pending = pendingFetch.current
+
+    if (!pending) {
+      return false
+    }
+    pendingFetch.current = null
+    fetching.current = false
+    fetchBookRef.current(pending.fetchParams, pending.ignoreSha)
+    return true
+  }
+
+  // TRICKY: a pending fetch must use the function of the latest render, since it checks the response with its bookId
+  const fetchBookRef = useRef(fetchBook)
+  fetchBookRef.current = fetchBook
 
   useEffect(() => {
     console.log(`useScripture - for ${resource_?.projectId} readyForFetch is now ${readyForFetch}`)
@@ -398,8 +429,8 @@ export function useScripture({ // hook for fetching scripture
       }
 
       setState(newState)
-      fetching.current = false
     }
+    fetching.current = false // also if the response was not used, so that later fetches are not blocked
   }
 
   const resource = resourceState?.resource
