@@ -1,0 +1,15 @@
+Index: 19-PSA.usfm
+===================================================================
+--- 19-PSA.usfm
++++ 19-PSA.usfm
+@@ -41862,9 +41862,9 @@
+ \w rise|x-occurrence="1" x-occurrences="1"\w*
+ \w up|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+ \qs 
+ \zaln-s |x-strong="H5542" x-lemma="סֶלָה" x-morph="He,Tj" x-occurrence="1" x-occurrences="1" x-content="סֶֽלָה"\*\w Selah|x-occurrence="1" x-occurrences="1"\w*\zaln-e\*
+-\qs*
++\qs* 
+ \ts\*
+ \q  \v 9 \zaln-s |x-strong="H4524" x-lemma="מֵסַב" x-morph="He,Vhrmpc:Sp1cs" x-occurrence="1" x-occurrences="1" x-content="מְסִבָּ֑⁠י"\*\w Those|x-occurrence="1" x-occurrences="1"\w*
+ \w who|x-occurrence="1" x-occurrences="1"\w*
+ \w surround|x-occurrence="1" x-occurrences="1"\w*
